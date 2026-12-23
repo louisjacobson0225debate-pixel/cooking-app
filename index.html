@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Cooking App</title>
+    <meta name="description" content="Find meals that fit your ingredients, kitchen tools and macros." />
+    <meta name="theme-color" content="#0F3D2E" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Cooking" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <style>
+      html, body { height: 100%; margin: 0; }
+      html { background: #0A2A20; }
+      body { overflow: hidden; }
+      #root { display: flex; height: 100%; max-width: 480px; margin: 0 auto; }
+      [aria-modal="true"] { max-width: 480px; margin: 0 auto; }
+      input:focus { outline: none; }
+      div:has(> input:focus) { box-shadow: 0 2px 0 #2E8B57; }
+    </style>
+  <link rel="icon" href="/cooking-app/favicon.ico"/></head>
+  <body>
+    <noscript>This app needs JavaScript turned on.</noscript>
+    <div id="root"></div>
+  <script src="/cooking-app/_expo/static/js/web/index-d1eea97c4e48ed651e673f5fb5f9f362.js" defer></script>
+</body>
+</html>
