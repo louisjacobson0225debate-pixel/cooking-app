@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Image, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
 import type { Match } from '../lib/match.ts';
 import type { Macros, Recipe } from '../types.ts';
 import { Bowl } from './Bowl.tsx';
@@ -17,10 +17,10 @@ export function Header({ title, children }: { title: string; children?: ReactNod
   );
 }
 
-export function SearchBox({ onClear, ...input }: TextInputProps & { onClear: () => void }) {
+export function SearchBox({ onClear, icon = 'search', ...input }: TextInputProps & { onClear: () => void; icon?: keyof typeof Ionicons.glyphMap }) {
   return (
     <View style={s.search}>
-      <Ionicons name="search" size={20} color={color.soft} />
+      <Ionicons name={icon} size={20} color={color.soft} />
       <TextInput
         style={s.searchInput}
         placeholderTextColor={color.soft}
@@ -41,7 +41,7 @@ export function SearchBox({ onClear, ...input }: TextInputProps & { onClear: () 
 /** A row of choices where one is picked. `dark` is for use on the green header. */
 export function Segments<T extends string | number>({ options, value, onChange, dark }: { options: [T, string][]; value: T; onChange: (v: T) => void; dark?: boolean }) {
   return (
-    <View style={[s.segments, dark && { backgroundColor: color.basilLight }]}>
+    <View style={[s.segments, dark && { backgroundColor: color.charcoal }]}>
       {options.map(([id, label]) => {
         const on = id === value;
         return (
@@ -49,10 +49,10 @@ export function Segments<T extends string | number>({ options, value, onChange, 
             key={id}
             onPress={() => onChange(id)}
             accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            style={[s.segment, on && { backgroundColor: dark ? color.citron : color.basil }]}
+            aria-selected={on}
+            style={[s.segment, on && { backgroundColor: dark ? color.white : color.ink }]}
           >
-            <Text style={[s.segmentText, dark && !on && { color: color.white }, on && { color: dark ? color.basil : color.white, fontWeight: '700' }]}>{label}</Text>
+            <Text style={[s.segmentText, dark && !on && { color: color.white }, on && { color: dark ? color.ink : color.white, fontWeight: '700' }]}>{label}</Text>
           </Pressable>
         );
       })}
@@ -60,28 +60,35 @@ export function Segments<T extends string | number>({ options, value, onChange, 
   );
 }
 
-export function Button({ label, icon, onPress }: { label: string; icon?: keyof typeof Ionicons.glyphMap; onPress: () => void }) {
+/** `quiet` is the grey version, for the second choice beside a main button. */
+export function Button({ label, icon, quiet, onPress }: { label: string; icon?: keyof typeof Ionicons.glyphMap; quiet?: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.button, pressed && { opacity: 0.8 }]}>
-      {icon ? <Ionicons name={icon} size={20} color={color.basil} /> : null}
-      <Text style={s.buttonText}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.button, quiet && { backgroundColor: color.mist }, pressed && { opacity: 0.8 }]}>
+      {icon ? <Ionicons name={icon} size={20} color={quiet ? color.ink : color.white} /> : null}
+      <Text style={[s.buttonText, quiet && { color: color.ink }]}>{label}</Text>
     </Pressable>
   );
 }
 
+/** Black when on. The web version needs its own thumb colour or it turns teal. */
+export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
+  const web = { activeThumbColor: color.white } as object;
+  return <Switch value={value} onValueChange={onChange} trackColor={{ true: color.ink, false: color.light }} thumbColor={color.white} accessibilityLabel={label} {...web} />;
+}
+
 /** One line of a checklist: name on the left, detail and tick on the right. */
-export function CheckRow({ label, detail, on, onPress }: { label: string; detail?: string; on: boolean; onPress?: () => void }) {
+export function CheckRow({ label, detail, on, strike, onPress }: { label: string; detail?: string; on: boolean; strike?: boolean; onPress?: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
+      aria-checked={on}
       accessibilityLabel={detail ? `${label}, ${detail}` : label}
       style={({ pressed }) => [s.row, pressed && { backgroundColor: color.mist }]}
     >
-      <Text style={[s.rowText, on && { fontWeight: '600' }]}>{label}</Text>
-      {detail ? <Text style={s.rowDetail}>{detail}</Text> : null}
+      <Text style={[s.rowText, on && (strike ? { color: color.mid, textDecorationLine: 'line-through' } : { fontWeight: '600' })]}>{label}</Text>
+      {detail ? <Text style={s.rowDetail} numberOfLines={2}>{detail}</Text> : null}
       <View style={[s.tick, on && s.tickOn]}>{on ? <Ionicons name="checkmark" size={17} color={color.white} /> : null}</View>
     </Pressable>
   );
@@ -129,10 +136,10 @@ const list = (items: string[]) => (items.length > 3 ? `${items.slice(0, 3).join(
 
 function Need({ match, count }: { match: Match; count?: string }) {
   const { missing, missingTools } = match;
-  if (!missing.length && !missingTools.length) return <Text style={[s.need, { color: color.leaf, fontWeight: '700' }]}>You have everything</Text>;
+  if (!missing.length && !missingTools.length) return <Text style={[s.need, { color: color.ink, fontWeight: '700' }]}>You have everything</Text>;
   return (
     <View>
-      {count ? <Text style={[s.need, { color: color.leaf, fontWeight: '700' }]}>{count}</Text> : null}
+      {count ? <Text style={[s.need, { color: color.ink, fontWeight: '700' }]}>{count}</Text> : null}
       {missing.length ? <Text style={s.need} numberOfLines={2}>Need {list(missing)}</Text> : null}
       {missingTools.length ? <Text style={s.need} numberOfLines={2}>Missing tools: {list(missingTools).toLowerCase()}</Text> : null}
     </View>
@@ -171,7 +178,7 @@ export function RecipeRow({ match, kitchenReady, count, onPress }: CardProps & {
 }
 
 export const s = StyleSheet.create({
-  header: { backgroundColor: color.basil, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, gap: 14 },
+  header: { backgroundColor: color.ink, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 18, gap: 14 },
   h1: { fontFamily: display, fontSize: 38, lineHeight: 42, color: color.white },
   h2: { fontFamily: display, fontSize: 23, lineHeight: 28, color: color.ink },
   body: { fontSize: 17, lineHeight: 25, color: color.ink },
@@ -181,13 +188,13 @@ export const s = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: color.mist, borderRadius: 14, padding: 4 },
   segment: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   segmentText: { fontSize: 16, color: color.ink },
-  button: { flexDirection: 'row', gap: 8, minHeight: 50, borderRadius: 14, backgroundColor: color.citron, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  buttonText: { fontSize: 17, fontWeight: '700', color: color.basil },
+  button: { flexDirection: 'row', gap: 8, minHeight: 50, borderRadius: 14, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  buttonText: { fontSize: 17, fontWeight: '700', color: color.white },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 20, paddingVertical: 8, borderBottomWidth: 1, borderColor: color.line },
   rowText: { flex: 1, fontSize: 17, lineHeight: 22, color: color.ink },
   rowDetail: { maxWidth: '45%', fontSize: 15, lineHeight: 20, color: color.soft, textAlign: 'right' },
-  tick: { width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: '#B9C5BC', alignItems: 'center', justifyContent: 'center' },
-  tickOn: { backgroundColor: color.leaf, borderColor: color.leaf },
+  tick: { width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: color.mid, alignItems: 'center', justifyContent: 'center' },
+  tickOn: { backgroundColor: color.ink, borderColor: color.ink },
   macros: { flexDirection: 'row', justifyContent: 'space-between' },
   num: { fontFamily: display, fontSize: 18, lineHeight: 22, color: color.ink },
   bigNum: { fontFamily: display, fontSize: 30, lineHeight: 34, color: color.ink },
@@ -198,7 +205,7 @@ export const s = StyleSheet.create({
   card: { gap: 10, paddingBottom: 30 },
   cardPhoto: { height: 220, borderRadius: 22, overflow: 'hidden', backgroundColor: color.mist },
   cardTitle: { fontFamily: display, fontSize: 24, lineHeight: 28, color: color.ink, marginTop: 4 },
-  need: { fontSize: 15, lineHeight: 21, color: color.tomato },
+  need: { fontSize: 15, lineHeight: 21, color: color.soft },
   result: { flexDirection: 'row', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: color.line },
   resultPhoto: { width: 96, height: 112, borderRadius: 16, overflow: 'hidden', backgroundColor: color.mist },
   resultTitle: { fontFamily: display, fontSize: 19, lineHeight: 23, color: color.ink },

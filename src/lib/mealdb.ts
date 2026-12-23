@@ -25,6 +25,7 @@ export function parseMeal(meal: Meal): RawRecipe | undefined {
     area: meal.strArea ?? undefined,
     image: meal.strMealThumb ?? undefined,
     link: meal.strSource || undefined,
+    video: meal.strYoutube || undefined,
     ingredients,
     steps,
     source: 'themealdb',

@@ -18,7 +18,7 @@ function OnlineNote() {
     );
   return (
     <Pressable onPress={refresh} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
-      <Text style={[s.note, { color: color.tomato }]}>
+      <Text style={[s.note, { color: color.ink }]}>
         {status === 'offline' ? "Can't reach the online recipes. " : 'Some online recipes did not load. '}
         <Text style={{ fontWeight: '700', textDecorationLine: 'underline' }}>Try again</Text>
       </Text>
@@ -42,7 +42,7 @@ function CountInput({ label, value, onChange }: { label: string; value: string; 
 }
 
 export function Recipes({ open }: { open: (id: string) => void }) {
-  const { matches, search, kitchenReady } = useStore();
+  const { matches, search, kitchenReady, favorites, cooked } = useStore();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [from, setFrom] = useState('');
@@ -50,15 +50,15 @@ export function Recipes({ open }: { open: (id: string) => void }) {
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const categories = useMemo(() => ['All', ...[...new Set(matches.map((m) => m.recipe.category))].sort()], [matches]);
+  const categories = useMemo(() => ['All', 'Saved', 'Cooked', ...[...new Set(matches.map((m) => m.recipe.category))].sort()], [matches]);
   const shown = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     return byIngredientCount(matches, from, to).filter(({ recipe: r }) => {
-      if (category !== 'All' && r.category !== category) return false;
+      if (category === 'Saved' ? !favorites.includes(r.id) : category === 'Cooked' ? !cooked[r.id] : category !== 'All' && r.category !== category) return false;
       const text = `${r.title} ${r.area ?? ''} ${r.ingredients.map((i) => i.name).join(' ')}`.toLowerCase();
       return words.every((w) => text.includes(w));
     });
-  }, [matches, query, category, from, to]);
+  }, [matches, query, category, from, to, favorites, cooked]);
   const counting = !!from || !!to;
 
   const submit = async () => {
@@ -94,7 +94,7 @@ export function Recipes({ open }: { open: (id: string) => void }) {
           <View style={{ paddingBottom: 16, gap: 10 }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={c.tabs} contentContainerStyle={{ gap: 22, paddingHorizontal: 20 }}>
               {categories.map((name) => (
-                <Pressable key={name} onPress={() => setCategory(name)} accessibilityRole="button" accessibilityState={{ selected: name === category }} style={[c.tab, name === category && c.tabOn]}>
+                <Pressable key={name} onPress={() => setCategory(name)} accessibilityRole="button" aria-selected={name === category} style={[c.tab, name === category && c.tabOn]}>
                   <Text style={[c.tabText, name === category && { color: color.ink }]}>{name}</Text>
                 </Pressable>
               ))}
@@ -119,7 +119,7 @@ export function Recipes({ open }: { open: (id: string) => void }) {
         }
         ListEmptyComponent={
           <Text style={[s.body, { paddingVertical: 32 }]}>
-            {searching ? 'Searching online…' : counting ? 'No recipes have that many ingredients. Try a wider range.' : failed ? "Couldn't search online. Check your connection and try again." : 'No recipes match. Try another dish or ingredient, or press Search on the keyboard to look online.'}
+            {category === 'Saved' && !favorites.length ? 'Nothing saved yet. Open a recipe and tap the heart.' : category === 'Cooked' && !Object.keys(cooked).length ? 'Nothing cooked yet. Open a recipe and tap Start cooking.' : searching ? 'Searching online…' : counting ? 'No recipes have that many ingredients. Try a wider range.' : failed ? "Couldn't search online. Check your connection and try again." : 'No recipes match. Try another dish or ingredient, or press Search on the keyboard to look online.'}
           </Text>
         }
       />
@@ -130,10 +130,10 @@ export function Recipes({ open }: { open: (id: string) => void }) {
 const c = StyleSheet.create({
   tabs: { marginHorizontal: -20, borderBottomWidth: 1, borderColor: color.line },
   tab: { minHeight: 52, justifyContent: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
-  tabOn: { borderColor: color.tomato },
+  tabOn: { borderColor: color.ink },
   countRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   count: { width: 64, height: 46, borderRadius: 12, backgroundColor: color.mist, textAlign: 'center', fontFamily: display, fontSize: 20, color: color.ink },
   clear: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  clearText: { fontSize: 16, fontWeight: '700', color: color.basil, textDecorationLine: 'underline' },
+  clearText: { fontSize: 16, fontWeight: '700', color: color.ink, textDecorationLine: 'underline' },
   tabText: { fontFamily: display, fontSize: 17, color: color.soft },
 });

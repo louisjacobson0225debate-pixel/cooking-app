@@ -6,6 +6,8 @@ import { TOOL_BY_NAME } from '../src/data/tools.ts';
 import { byIngredientCount, closestMeals, findMeals, fitsGoals, matchRecipe, ownedTool } from '../src/lib/match.ts';
 import { downloadAll, parseMeal } from '../src/lib/mealdb.ts';
 import { estimate, findFood, pantryName, toGrams } from '../src/lib/nutrition.ts';
+import { addDays, dayKey, dayName, weekFrom } from '../src/lib/dates.ts';
+import { addByHand, addRecipes, bySection } from '../src/lib/groceries.ts';
 import { buildRecipe, findTools, perServing } from '../src/lib/recipe.ts';
 
 const grams = (measure: string, name: string) => Math.round(toGrams(measure, findFood(name)!)!);
@@ -172,4 +174,27 @@ test('filters by number of ingredients', () => {
   assert.ok(counts('7', '7').length > 0 && counts('7', '7').every((n) => n === 7));
   assert.deepEqual(counts('', '9'), [...counts('', '9')].sort((a, b) => a - b));
   assert.deepEqual(counts('9', '3'), []);
+});
+
+test('planner days cross months and years', () => {
+  assert.equal(dayKey(new Date(2026, 11, 23, 23, 59)), '2026-12-23');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2027-03-01', -1), '2027-02-28');
+  assert.deepEqual(weekFrom('2026-12-29').slice(2, 4), ['2026-12-31', '2027-01-01']);
+  assert.equal(new Set(weekFrom('2027-03-11')).size, 7);
+  assert.deepEqual(['2026-12-23', '2026-12-24', '2026-12-25'].map((d) => dayName(d, '2026-12-23')), ['Today', 'Tomorrow', 'Friday']);
+});
+
+test('grocery list skips what you have and merges recipes', () => {
+  const [omelette, pancakes] = ['Spinach and feta omelette', 'Banana oat pancakes'].map((t) => buildRecipe(STARTER.find((r) => r.title === t)!));
+  let list = addRecipes([], [omelette, pancakes], new Set(['butter', 'pepper']));
+  assert.ok(!list.some((i) => i.name === 'butter'));
+  assert.deepEqual(list.find((i) => i.name === 'eggs')!.uses.map((u) => u.measure), ['3', '2']);
+  assert.deepEqual(addRecipes(list, [omelette], new Set(['butter', 'pepper'])), list);
+  list = addByHand(addByHand(list, 'Spaghetti'), 'pasta');
+  assert.equal(list.filter((i) => i.name === 'pasta').length, 1);
+  assert.equal(addByHand(list, '  ').length, list.length);
+  list = addByHand(list, 'paper towels');
+  assert.equal(bySection(list).at(-1)!.title, 'Other');
+  assert.equal(bySection(list).flatMap((x) => x.data).length, list.length);
 });

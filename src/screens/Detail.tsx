@@ -2,9 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { addDays, dayKey, dayName, shortDate, weekFrom } from '../lib/dates.ts';
 import { ownedTool, type Match } from '../lib/match.ts';
 import { useStore } from '../store.tsx';
 import { Button, cap, CheckRow, MacroLine, Picture, s } from '../ui/parts.tsx';
+import { useSheetTop } from '../ui/sheet.ts';
+import { CookMode } from './CookMode.tsx';
 import { color, display } from '../ui/theme.ts';
 
 /**
@@ -30,14 +33,46 @@ function MacroFactor({ link }: { link?: string }) {
   );
 }
 
+/** Pick a day for this recipe, over the coming week. */
+function AddToPlan({ recipeId }: { recipeId: string }) {
+  const { plan, planMeal, unplanMeal } = useStore();
+  const today = dayKey(new Date());
+  return (
+    <View style={d.days}>
+      {weekFrom(today).map((day) => {
+        const planned = plan.find((p) => p.day === day && p.recipeId === recipeId);
+        return (
+          <CheckRow
+            key={day}
+            label={dayName(day, today)}
+            detail={shortDate(day)}
+            on={!!planned}
+            onPress={() => (planned ? unplanMeal(planned.id) : planMeal(day, recipeId))}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
 export function Detail({ match, close }: { match: Match; close: () => void }) {
   const { recipe, macros } = match;
-  const { have, haveTools, toggleIngredient, toggleTool, servings, setServings } = useStore();
+  const { have, haveTools, toggleIngredient, toggleTool, servings, setServings, favorites, toggleFavorite, shopFor, groceries, cooked, plan } = useStore();
+  const sheetTop = useSheetTop();
+  const [cooking, setCooking] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const saved = favorites.includes(recipe.id);
+  const times = cooked[recipe.id] ?? [];
+  const listed = match.missing.every((m) => groceries.some((g) => g.name === m && g.uses.some((u) => u.recipe === recipe.title)));
+  const today = dayKey(new Date());
+  const plannedCount = plan.filter((p) => p.recipeId === recipe.id && p.day >= today && p.day < addDays(today, 7)).length;
   const count = servings[recipe.id] ?? recipe.servings;
   const online = recipe.source === 'themealdb';
   const source = recipe.link && /^https?:\/\//.test(recipe.link) ? recipe.link : undefined;
   const link = source ?? (online ? `https://www.themealdb.com/meal/${recipe.id.replace('mealdb-', '')}` : undefined);
   const about = [recipe.area, recipe.category, recipe.minutes && `${recipe.minutes} minutes`].filter(Boolean).join(', ');
+
+  if (cooking) return <CookMode recipe={recipe} close={() => setCooking(false)} />;
 
   return (
     <View style={{ flex: 1, backgroundColor: color.white }}>
@@ -47,8 +82,17 @@ export function Detail({ match, close }: { match: Match; close: () => void }) {
           <View style={{ gap: 6 }}>
             <Text style={d.title} accessibilityRole="header">{recipe.title}</Text>
             <Text style={s.note}>{about}</Text>
+            {times.length ? <Text style={s.note}>Cooked {times.length === 1 ? 'once' : `${times.length} times`}, last on {shortDate(times[times.length - 1])}</Text> : null}
           </View>
           <MacroLine macros={macros} large />
+          <View style={{ gap: 10 }}>
+            <Button label="Start cooking" icon="play" onPress={() => setCooking(true)} />
+            <Button quiet label={plannedCount ? `Planned ${plannedCount === 1 ? 'once' : `${plannedCount} times`} this week` : 'Add to plan'} icon={planning ? 'chevron-up' : 'calendar-outline'} onPress={() => setPlanning(!planning)} />
+            {planning ? <AddToPlan recipeId={recipe.id} /> : null}
+            {match.missing.length ? (
+              <Button quiet label={listed ? 'On your grocery list' : `Add ${match.missing.length} missing to groceries`} icon={listed ? 'checkmark' : 'cart-outline'} onPress={() => shopFor([recipe])} />
+            ) : null}
+          </View>
           <View style={d.servings}>
             <Text style={[s.body, { flex: 1 }]}>Makes {count} {count === 1 ? 'serving' : 'servings'}</Text>
             <Pressable style={d.step} disabled={count <= 1} onPress={() => setServings(recipe.id, count - 1)} accessibilityRole="button" accessibilityLabel="Fewer servings">
@@ -107,13 +151,19 @@ export function Detail({ match, close }: { match: Match; close: () => void }) {
         {online ? (
           <View style={d.heading}>
             <Text style={s.note}>Recipe from TheMealDB</Text>
+            {recipe.video && /^https:\/\/(www\.)?youtu/.test(recipe.video) ? <Text style={[s.body, d.link]} accessibilityRole="link" onPress={() => Linking.openURL(recipe.video!)}>Watch the video</Text> : null}
             {link ? <Text style={[s.body, d.link]} accessibilityRole="link" onPress={() => Linking.openURL(link)}>Open the original recipe</Text> : null}
           </View>
         ) : null}
       </ScrollView>
-      <Pressable onPress={close} hitSlop={8} style={d.close} accessibilityRole="button" accessibilityLabel="Close recipe">
-        <Ionicons name="close" size={24} color={color.ink} />
-      </Pressable>
+      <View style={[d.top, { top: 16 + sheetTop }]}>
+        <Pressable onPress={() => toggleFavorite(recipe.id)} style={d.round} accessibilityRole="button" aria-selected={saved} accessibilityLabel={saved ? 'Remove from saved' : 'Save recipe'}>
+          <Ionicons name={saved ? 'heart' : 'heart-outline'} size={23} color={color.white} />
+        </Pressable>
+        <Pressable onPress={close} style={d.round} accessibilityRole="button" accessibilityLabel="Close recipe">
+          <Ionicons name="close" size={24} color={color.white} />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -121,11 +171,13 @@ export function Detail({ match, close }: { match: Match; close: () => void }) {
 const d = StyleSheet.create({
   photo: { height: 330, backgroundColor: color.mist },
   sheet: { marginTop: -28, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: color.white, paddingHorizontal: 20, paddingTop: 24, gap: 18 },
-  close: { position: 'absolute', top: 16, right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: color.citron, alignItems: 'center', justifyContent: 'center' },
+  top: { position: 'absolute', right: 16, flexDirection: 'row', gap: 10 },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },
+  days: { marginHorizontal: -20, borderTopWidth: 1, borderColor: color.line },
   title: { fontFamily: display, fontSize: 32, lineHeight: 36, color: color.ink },
   servings: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   step: { width: 44, height: 44, borderRadius: 14, backgroundColor: color.mist, alignItems: 'center', justifyContent: 'center' },
   heading: { paddingHorizontal: 20, paddingTop: 34, paddingBottom: 8, gap: 2 },
-  num: { width: 26, fontFamily: display, fontSize: 24, lineHeight: 27, color: color.tomato },
+  num: { width: 26, fontFamily: display, fontSize: 24, lineHeight: 27, color: color.ink },
   link: { textDecorationLine: 'underline', paddingVertical: 10 },
 });

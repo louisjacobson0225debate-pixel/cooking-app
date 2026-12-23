@@ -6,26 +6,26 @@ import type { Recipe } from '../types.ts';
 type Shape = 'leaf' | 'slice' | 'egg' | 'chunk' | 'bean' | 'floret' | 'stick' | 'ring';
 
 const LOOK: Record<string, [Shape, string, string]> = {
-  chicken: ['chunk', '#E9B872', '#B9783A'], turkey: ['chunk', '#B9774A', '#8A5230'], beef: ['chunk', '#7E4030', '#54271D'],
-  'ground beef': ['chunk', '#7E4030', '#54271D'], pork: ['chunk', '#DDA27E', '#B06F4C'], salmon: ['chunk', '#F78B66', '#FBC3AC'],
-  tuna: ['chunk', '#DDB0A2', '#B98676'], tofu: ['chunk', '#F6EAC9', '#D8B878'], tortillas: ['chunk', '#EFCF97', '#C99652'],
-  potatoes: ['chunk', '#EFD07C', '#C99F42'], feta: ['chunk', '#FFFDF6', '#E3DCC6'], cheddar: ['chunk', '#FFB733', '#E09120'],
-  eggs: ['egg', '#FFFFFF', '#FFBE1A'], spinach: ['leaf', '#2F8048', '#1D5C31'], 'fresh herbs': ['leaf', '#4FA552', '#2F7A3D'],
-  cabbage: ['leaf', '#B7D98A', '#86B25A'], 'green beans': ['stick', '#5FAE55', '#3E8439'], 'green onions': ['ring', '#6DB85C', '#E9F4D8'],
-  broccoli: ['floret', '#3F9150', '#2A6B39'], tomatoes: ['slice', '#E5452F', '#F9A08F'], 'canned tomatoes': ['slice', '#E5452F', '#F9A08F'],
-  lemon: ['slice', '#FFD92E', '#FFF3B0'], lime: ['slice', '#8CC63F', '#DDF0B8'], cucumber: ['slice', '#5FAE55', '#E3F3D3'],
-  onions: ['ring', '#C27BA0', '#F6E6EF'], carrots: ['stick', '#F58A2C', '#D46A12'], 'bell peppers': ['stick', '#E5452F', '#B92E1B'],
-  avocado: ['slice', '#7FA83B', '#E6EFB0'], beans: ['bean', '#5A2E2B', '#8A5450'], chickpeas: ['bean', '#E9C681', '#C79C50'],
-  lentils: ['bean', '#E5793C', '#C05A22'], corn: ['bean', '#FFD23F', '#E5AE12'], peas: ['bean', '#7CC04B', '#569A2B'],
-  berries: ['bean', '#6B2D62', '#97508C'], bananas: ['ring', '#FFE79A', '#F3CC55'], apples: ['slice', '#D9402C', '#FFF4D6'],
+  chicken: ['chunk', '#BFBFBF', '#848484'], turkey: ['chunk', '#868686', '#5F5F5F'], beef: ['chunk', '#515151', '#333333'],
+  'ground beef': ['chunk', '#515151', '#333333'], pork: ['chunk', '#B0B0B0', '#7E7E7E'], salmon: ['chunk', '#A7A7A7', '#D1D1D1'],
+  tuna: ['chunk', '#BCBCBC', '#939393'], tofu: ['chunk', '#EAEAEA', '#BABABA'], tortillas: ['chunk', '#D2D2D2', '#9D9D9D'],
+  potatoes: ['chunk', '#D0D0D0', '#A1A1A1'], feta: ['chunk', '#FDFDFD', '#DCDCDC'], cheddar: ['chunk', '#BDBDBD', '#9C9C9C'],
+  eggs: ['egg', '#FFFFFF', '#BFBFBF'], spinach: ['leaf', '#616161', '#444444'], 'fresh herbs': ['leaf', '#828282', '#5D5D5D'],
+  cabbage: ['leaf', '#C6C6C6', '#9B9B9B'], 'green beans': ['stick', '#8C8C8C', '#676767'], 'green onions': ['ring', '#979797', '#EEEEEE'],
+  broccoli: ['floret', '#717171', '#525252'], tomatoes: ['slice', '#727272', '#B9B9B9'], 'canned tomatoes': ['slice', '#727272', '#B9B9B9'],
+  lemon: ['slice', '#D1D1D1', '#EFEFEF'], lime: ['slice', '#A5A5A5', '#E4E4E4'], cucumber: ['slice', '#8C8C8C', '#EBEBEB'],
+  onions: ['ring', '#949494', '#ECECEC'], carrots: ['stick', '#9F9F9F', '#808080'], 'bell peppers': ['stick', '#727272', '#555555'],
+  avocado: ['slice', '#8F8F8F', '#E5E5E5'], beans: ['bean', '#3B3B3B', '#646464'], chickpeas: ['bean', '#C9C9C9', '#A0A0A0'],
+  lentils: ['bean', '#929292', '#727272'], corn: ['bean', '#CFCFCF', '#ADADAD'], peas: ['bean', '#9E9E9E', '#797979'],
+  berries: ['bean', '#464646', '#6C6C6C'], bananas: ['ring', '#E5E5E5', '#CACACA'], apples: ['slice', '#6B6B6B', '#F4F4F4'],
 };
 
 const BASE: Record<string, string> = {
-  rice: '#FBF7EA', pasta: '#F6D27C', noodles: '#F4DFA8', oats: '#E6D2A8', yogurt: '#FFFDF7',
-  'coconut milk': '#F2B957', stock: '#E79A4A', beans: '#C98B5A', eggs: '#FFD766', potatoes: '#F3E3B4',
+  rice: '#F7F7F7', pasta: '#D3D3D3', noodles: '#DFDFDF', oats: '#D3D3D3', yogurt: '#FDFDFD',
+  'coconut milk': '#BFBFBF', stock: '#A8A8A8', beans: '#989898', eggs: '#D6D6D6', potatoes: '#E2E2E2',
 };
 
-const TILES = ['#DDF25A', '#F7B93B', '#F4836B', '#A9D8BE'];
+const TILES = ['#E4E4E4', '#C6C6C6', '#A3A3A3', '#1C1C1C'];
 
 // [x, y, turn] around a 100 by 100 tile, back to front.
 const SPOTS = [[38, 34, 20], [61, 33, 140], [30, 52, 75], [70, 51, 200], [50, 47, 10], [40, 67, 110], [61, 67, 50]];
@@ -43,7 +43,7 @@ function Piece({ shape, main, detail }: { shape: Shape; main: string; detail: st
     case 'bean':
       return <>{[[-6, -5, 20], [5, -6, 80], [-1, 2, 140], [8, 4, 10], [-8, 6, 60]].map(([x, y, r]) => <G key={x} transform={`translate(${x} ${y}) rotate(${r})`}><Ellipse rx={5} ry={3.7} fill={main} /><Ellipse cx={-1} cy={-1} rx={2} ry={1} fill={detail} /></G>)}</>;
     case 'floret':
-      return <><Path d="M-2.5 2H2.5L3.5 12H-3.5Z" fill="#9CCB7C" /><Circle cx={-6} cy={-1} r={6} fill={main} /><Circle cx={6} cy={-1} r={6} fill={main} /><Circle cy={-6} r={7} fill={main} /><Circle cx={-2} cy={-7} r={1.6} fill={detail} /><Circle cx={4} cy={-3} r={1.6} fill={detail} /><Circle cx={-6} cy={-1} r={1.6} fill={detail} /></>;
+      return <><Path d="M-2.5 2H2.5L3.5 12H-3.5Z" fill="#B4B4B4" /><Circle cx={-6} cy={-1} r={6} fill={main} /><Circle cx={6} cy={-1} r={6} fill={main} /><Circle cy={-6} r={7} fill={main} /><Circle cx={-2} cy={-7} r={1.6} fill={detail} /><Circle cx={4} cy={-3} r={1.6} fill={detail} /><Circle cx={-6} cy={-1} r={1.6} fill={detail} /></>;
     case 'stick':
       return <>{[-5, 0, 5].map((y, i) => <Rect key={y} x={-12 + i * 2} y={y - 1.8} width={22} height={3.8} rx={1.9} fill={i === 1 ? detail : main} />)}</>;
     case 'ring':
@@ -54,14 +54,14 @@ function Piece({ shape, main, detail }: { shape: Shape; main: string; detail: st
 export function Bowl({ recipe }: { recipe: Recipe }) {
   const pantry = [...new Set(recipe.ingredients.map((i) => i.pantry))];
   const looks = pantry.map((p) => LOOK[p]).filter(Boolean).slice(0, 5);
-  const base = pantry.map((p) => BASE[p]).find(Boolean) ?? '#F3E6C8';
+  const base = pantry.map((p) => BASE[p]).find(Boolean) ?? '#E6E6E6';
   const seed = [...recipe.id].reduce((n, c) => n + c.charCodeAt(0), 0);
   return (
     <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
       <Rect x={-150} y={-150} width={400} height={400} fill={TILES[seed % TILES.length]} />
-      <Circle cx={51} cy={54} r={41} fill="#14201A" opacity={0.14} />
+      <Circle cx={51} cy={54} r={41} fill="#1C1C1C" opacity={0.14} />
       <Circle cx={50} cy={50} r={41} fill="#FFFFFF" />
-      <Circle cx={50} cy={50} r={35} fill="#0F3D2E" />
+      <Circle cx={50} cy={50} r={35} fill="#2E2E2E" />
       <Circle cx={50} cy={50} r={33} fill={base} />
       {looks.length
         ? SPOTS.map(([x, y, turn], i) => {

@@ -10,6 +10,7 @@ export type RawRecipe = {
   area?: string;
   image?: string;
   link?: string;
+  video?: string;
   servings?: number;
   minutes?: number;
   ingredients: Ingredient[];

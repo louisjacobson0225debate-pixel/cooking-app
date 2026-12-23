@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { FlatList, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { closestMeals, findMeals, hasGoals, type Closest, type Match, type MatchOptions } from '../lib/match.ts';
 import { useStore, type FindBy } from '../store.tsx';
 import type { Goals } from '../types.ts';
-import { Button, Header, RecipeRow, s, Segments } from '../ui/parts.tsx';
+import { Button, Header, RecipeRow, s, Segments, Toggle } from '../ui/parts.tsx';
 import { color, display } from '../ui/theme.ts';
 
 const FIELDS: [keyof Goals, string, string][] = [
@@ -70,13 +70,7 @@ export function FindMeal({ open, goToKitchen }: { open: (id: string) => void; go
             {closest ? (
               <View style={f.switchRow}>
                 <Text style={[s.body, { flex: 1 }]}>Also fit my calories and macros</Text>
-                <Switch
-                  value={closestUsesGoals}
-                  onValueChange={setClosestUsesGoals}
-                  trackColor={{ true: color.leaf, false: color.line }}
-                  thumbColor={color.white}
-                  accessibilityLabel="Also fit my calories and macros"
-                />
+                <Toggle label="Also fit my calories and macros" value={closestUsesGoals} onChange={setClosestUsesGoals} />
               </View>
             ) : null}
             {showGoals ? (
@@ -115,13 +109,7 @@ export function FindMeal({ open, goToKitchen }: { open: (id: string) => void; go
                 <Text style={s.body}>Only with tools I have</Text>
                 {noTools ? <Text style={s.note}>Starts working once you tick some tools in My kitchen.</Text> : null}
               </View>
-              <Switch
-                value={chosen.toolsOnly}
-                onValueChange={(toolsOnly) => setOptions({ ...chosen, toolsOnly })}
-                trackColor={{ true: color.leaf, false: color.line }}
-                thumbColor={color.white}
-                accessibilityLabel="Only with tools I have"
-              />
+              <Toggle label="Only with tools I have" value={chosen.toolsOnly} onChange={(toolsOnly) => setOptions({ ...chosen, toolsOnly })} />
             </View>
             {(closest ? have.size < 3 : !kitchenReady) ? (
               <View style={f.tip}>

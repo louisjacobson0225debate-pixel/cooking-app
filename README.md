@@ -1,8 +1,11 @@
 # Cooking App
 
-An iPhone app and website built with Expo (React Native, SDK 58).
+An iPhone app and website built with Expo (React Native, SDK 58). Black, white and grey.
 
 - **Recipes**: online recipes from TheMealDB plus 16 built in, each with macros, ingredients, tools and steps.
+- **Plan**: put meals on days of the week, with macro totals, and turn the week into a grocery list.
+- **Groceries**: what you still need, by shop section. Bought items move into My kitchen.
+- **Cooking**: one step at a time in large type. Save favourites and see what you have cooked.
 - **My kitchen**: tick the ingredients and tools you have.
 - **Find a meal**: enter the calories and macros you have left and see what you can make, or list the recipes closest to what is in your kitchen.
 

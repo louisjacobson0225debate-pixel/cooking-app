@@ -7,15 +7,19 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Detail } from './src/screens/Detail.tsx';
 import { FindMeal } from './src/screens/FindMeal.tsx';
+import { Groceries } from './src/screens/Groceries.tsx';
 import { Kitchen } from './src/screens/Kitchen.tsx';
+import { Plan } from './src/screens/Plan.tsx';
 import { Recipes } from './src/screens/Recipes.tsx';
 import { StoreProvider, useStore } from './src/store.tsx';
 import { color } from './src/ui/theme.ts';
 
 const TABS = [
   { id: 'recipes', label: 'Recipes', icon: 'book' },
-  { id: 'kitchen', label: 'My kitchen', icon: 'basket' },
-  { id: 'find', label: 'Find a meal', icon: 'restaurant' },
+  { id: 'find', label: 'Find', icon: 'restaurant' },
+  { id: 'plan', label: 'Plan', icon: 'calendar' },
+  { id: 'groceries', label: 'Groceries', icon: 'cart' },
+  { id: 'kitchen', label: 'Kitchen', icon: 'basket' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -28,22 +32,22 @@ function Main() {
   const close = () => setOpenId(null);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: color.basil }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.ink }} edges={['top']}>
       <StatusBar style="light" />
       <View style={{ flex: 1, backgroundColor: color.white }}>
         {/* Screens stay mounted so searches and scroll positions are kept. */}
         {TABS.map(({ id }) => (
           <View key={id} style={{ flex: 1, display: tab === id ? 'flex' : 'none' }}>
-            {id === 'recipes' ? <Recipes open={setOpenId} /> : id === 'kitchen' ? <Kitchen /> : <FindMeal open={setOpenId} goToKitchen={() => setTab('kitchen')} />}
+            {id === 'recipes' ? <Recipes open={setOpenId} /> : id === 'kitchen' ? <Kitchen /> : id === 'plan' ? <Plan open={setOpenId} goToGroceries={() => setTab('groceries')} /> : id === 'groceries' ? <Groceries goToPlan={() => setTab('plan')} /> : <FindMeal open={setOpenId} goToKitchen={() => setTab('kitchen')} />}
           </View>
         ))}
       </View>
       <SafeAreaView edges={['bottom']} style={{ backgroundColor: color.white }}>
         <View style={t.bar} accessibilityRole="tablist">
           {TABS.map(({ id, label, icon }) => (
-            <Pressable key={id} onPress={() => setTab(id)} style={t.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === id }}>
-              <Ionicons name={tab === id ? icon : `${icon}-outline`} size={24} color={tab === id ? color.basil : color.soft} />
-              <Text style={[t.label, tab === id && { color: color.basil, fontWeight: '700' }]}>{label}</Text>
+            <Pressable key={id} onPress={() => setTab(id)} style={t.tab} accessibilityRole="tab" accessibilityLabel={label} aria-selected={tab === id}>
+              <Ionicons name={tab === id ? icon : `${icon}-outline`} size={24} color={tab === id ? color.ink : color.soft} />
+              <Text style={[t.label, tab === id && { color: color.ink, fontWeight: '700' }]}>{label}</Text>
             </Pressable>
           ))}
         </View>

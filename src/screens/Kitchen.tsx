@@ -76,7 +76,7 @@ export function Kitchen() {
           canAdd ? (
             <Pressable style={s.row} accessibilityRole="button" onPress={() => { toggleIngredient(known); setQuery(''); }}>
               <Text style={[s.rowText, { fontWeight: '700' }]}>Add "{known}"</Text>
-              <Ionicons name="add-circle" size={28} color={color.leaf} />
+              <Ionicons name="add-circle" size={28} color={color.ink} />
             </Pressable>
           ) : !isFood && !q ? (
             <Text style={[s.note, { paddingHorizontal: 20, paddingVertical: 14 }]}>A similar tool counts too, such as a frying pan in place of a wok.</Text>

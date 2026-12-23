@@ -2,12 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { REFRESH_AFTER_MS } from './config.ts';
 import { STARTER } from './data/starter.ts';
+import { dayKey } from './lib/dates.ts';
+import { addByHand, addRecipes, type GroceryItem } from './lib/groceries.ts';
 import { matchRecipe, type Match, type MatchOptions } from './lib/match.ts';
 import { downloadAll, searchOnline } from './lib/mealdb.ts';
 import { buildRecipe } from './lib/recipe.ts';
 import type { Goals, RawRecipe, Recipe } from './types.ts';
 
 export type FindBy = 'macros' | 'kitchen';
+
+export type PlannedMeal = { id: string; day: string; recipeId: string };
 
 type Saved = {
   ingredients: string[];
@@ -17,6 +21,11 @@ type Saved = {
   servings: Record<string, number>;
   findBy: FindBy;
   closestUsesGoals: boolean;
+  favorites: string[];
+  plan: PlannedMeal[];
+  groceries: GroceryItem[];
+  /** Days each recipe was cooked, oldest first. */
+  cooked: Record<string, string[]>;
 };
 
 const FIRST_RUN: Saved = {
@@ -27,10 +36,14 @@ const FIRST_RUN: Saved = {
   servings: {},
   findBy: 'macros',
   closestUsesGoals: false,
+  favorites: [],
+  plan: [],
+  groceries: [],
+  cooked: {},
 };
 
 const SAVED_KEY = 'my-kitchen-v1';
-const ONLINE_KEY = 'online-recipes-v1';
+const ONLINE_KEY = 'online-recipes-v2';
 
 export type OnlineStatus = 'loading' | 'ready' | 'partial' | 'offline' | 'preview';
 
@@ -51,6 +64,15 @@ type Store = Saved & {
   toggleTool: (name: string) => void;
   setGoals: (goals: Goals) => void;
   setOptions: (options: MatchOptions) => void;
+  toggleFavorite: (recipeId: string) => void;
+  planMeal: (day: string, recipeId: string) => void;
+  unplanMeal: (id: string) => void;
+  shopFor: (recipes: Recipe[]) => void;
+  addGrocery: (text: string) => void;
+  toggleGrocery: (name: string) => void;
+  /** Clears ticked items, putting them in My kitchen first if asked. */
+  clearBought: (intoKitchen: boolean) => void;
+  markCooked: (recipeId: string) => void;
   setFindBy: (findBy: FindBy) => void;
   setClosestUsesGoals: (on: boolean) => void;
   setServings: (id: string, servings: number) => void;
@@ -150,6 +172,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toggleTool: (name) => change((s) => ({ tools: flip(s.tools, name) })),
         setGoals: (goals) => change(() => ({ goals })),
         setOptions: (options) => change(() => ({ options })),
+        toggleFavorite: (id) => change((s) => ({ favorites: flip(s.favorites, id) })),
+        planMeal: (day, recipeId) =>
+          change((s) => ({ plan: [...s.plan, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, day, recipeId }] })),
+        unplanMeal: (id) => change((s) => ({ plan: s.plan.filter((p) => p.id !== id) })),
+        shopFor: (recipes) => change((s) => ({ groceries: addRecipes(s.groceries, recipes, new Set(s.ingredients)) })),
+        addGrocery: (text) => change((s) => ({ groceries: addByHand(s.groceries, text) })),
+        toggleGrocery: (name) =>
+          change((s) => ({ groceries: s.groceries.map((g) => (g.name === name ? { ...g, done: !g.done } : g)) })),
+        clearBought: (intoKitchen) =>
+          change((s) => {
+            const bought = s.groceries.filter((g) => g.done).map((g) => g.name);
+            return {
+              groceries: s.groceries.filter((g) => !g.done),
+              ingredients: intoKitchen ? [...new Set([...s.ingredients, ...bought])] : s.ingredients,
+            };
+          }),
+        markCooked: (id) => change((s) => ({ cooked: { ...s.cooked, [id]: [...(s.cooked[id] ?? []), dayKey(new Date())] } })),
         setFindBy: (findBy) => change(() => ({ findBy })),
         setClosestUsesGoals: (closestUsesGoals) => change(() => ({ closestUsesGoals })),
         setServings: (id, n) => change((s) => ({ servings: { ...s.servings, [id]: n } })),
