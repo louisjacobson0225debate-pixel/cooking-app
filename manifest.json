@@ -1,7 +1,7 @@
 {
   "name": "Cooking App",
   "short_name": "Cooking",
-  "description": "Find meals that fit your ingredients, kitchen tools and macros.",
+  "description": "Learn to cook, find recipes that fit your kitchen and macros, plan meals and shop.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

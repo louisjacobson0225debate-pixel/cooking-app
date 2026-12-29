@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Cooking App</title>
-    <meta name="description" content="Find meals that fit your ingredients, kitchen tools and macros." />
+    <meta name="description" content="Learn to cook, find recipes that fit your kitchen and macros, plan meals and shop." />
     <meta name="theme-color" content="#0A0A0A" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,15 +16,15 @@
       html, body { height: 100%; margin: 0; }
       html { background: #0A0A0A; }
       body { overflow: hidden; }
-      #root { display: flex; height: 100%; max-width: 480px; margin: 0 auto; }
-      [aria-modal="true"] { max-width: 480px; margin: 0 auto; }
-      input:focus { outline: none; }
-      div:has(> input:focus) { box-shadow: 0 2px 0 #0A0A0A; }
+      #root { display: flex; height: 100%; }
+      input, textarea { caret-color: #C8F08F; }
+      input:focus, textarea:focus { outline: none; }
+      :focus-visible:not(input):not(textarea) { outline: 2px solid #C8F08F; outline-offset: 2px; }
     </style>
   <link rel="icon" href="/cooking-app/favicon.ico"/></head>
   <body>
     <noscript>This app needs JavaScript turned on.</noscript>
     <div id="root"></div>
-  <script src="/cooking-app/_expo/static/js/web/index-fc8dab1cdd42923e950268c800f1d496.js" defer></script>
+  <script src="/cooking-app/_expo/static/js/web/index-d536a90222aadc5d013f8460fe652440.js" defer></script>
 </body>
 </html>
