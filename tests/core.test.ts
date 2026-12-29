@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FOODS, PANTRY_GROUPS } from '../src/data/foods.ts';
+import { CATALOG, FOODS, ITEMS } from '../src/data/foods.ts';
+import { defaultChoices, FRAMEWORKS, toRecipe } from '../src/data/frameworks.ts';
+import { LESSON_BY_ID, LESSONS } from '../src/data/lessons.ts';
 import { STARTER } from '../src/data/starter.ts';
 import { TOOL_BY_NAME } from '../src/data/tools.ts';
-import { byIngredientCount, closestMeals, findMeals, fitsGoals, matchRecipe, ownedTool } from '../src/lib/match.ts';
+import { answer } from '../src/lib/helper.ts';
+import { applyFilters, closestMeals, fitsGoals, matchRecipe, NO_FILTERS, ownedTool, unlockers } from '../src/lib/match.ts';
 import { downloadAll, parseMeal } from '../src/lib/mealdb.ts';
-import { estimate, findFood, pantryName, toGrams } from '../src/lib/nutrition.ts';
+import { estimate, findFood, familyOf, itemName, toGrams } from '../src/lib/nutrition.ts';
 import { addDays, dayKey, dayName, weekFrom } from '../src/lib/dates.ts';
-import { addByHand, addRecipes, bySection } from '../src/lib/groceries.ts';
+import { addRecipes, bySection } from '../src/lib/groceries.ts';
+import { FIRST_RUN, migrate } from '../src/lib/migrate.ts';
+import { foodIn, parseIngredient } from '../src/lib/parse.ts';
+import { MEAL_PLANS, pickWeek } from '../src/lib/plans.ts';
 import { buildRecipe, findTools, perServing } from '../src/lib/recipe.ts';
 
 const grams = (measure: string, name: string) => Math.round(toGrams(measure, findFood(name)!)!);
@@ -32,20 +38,33 @@ test('reads amounts the ways recipes write them', () => {
 });
 
 test('picks the right food from a longer name', () => {
-  assert.equal(pantryName('Coconut Milk'), 'coconut milk');
-  assert.equal(pantryName('Peanut Butter'), 'peanut butter');
-  assert.equal(pantryName('Chicken Stock'), 'stock');
-  assert.equal(pantryName('Boneless Chicken Thighs'), 'chicken');
-  assert.equal(pantryName('Black Pepper'), 'pepper');
-  assert.equal(pantryName('Red Pepper'), 'bell peppers');
-  assert.equal(pantryName('Dragon scales'), 'dragon scales');
+  assert.equal(itemName('Coconut Milk'), 'coconut milk');
+  assert.equal(itemName('Peanut Butter'), 'peanut butter');
+  assert.equal(itemName('Chicken Stock'), 'chicken stock');
+  assert.equal(itemName('Boneless Chicken Thighs'), 'chicken thighs');
+  assert.equal(itemName('Black Pepper'), 'black pepper');
+  assert.equal(familyOf(itemName('Red Pepper')), 'bell peppers');
+  assert.equal(itemName('Pepper'), 'black pepper');
+  assert.equal(familyOf(itemName('Peppers')), 'bell peppers');
+  assert.equal(itemName('Dragon scales'), 'dragon scales');
 });
 
-test('every pantry item can be ticked, and every tickable item is real', () => {
-  const shown = new Set(PANTRY_GROUPS.flatMap((g) => g.items));
-  const real = new Set([...FOODS.values()].map((f) => f.pantry));
-  assert.deepEqual([...real].filter((p) => !shown.has(p) && p !== 'water'), []);
-  assert.deepEqual([...shown].filter((p) => !real.has(p)), []);
+test('kinds of onion are separate items that can stand in for each other', () => {
+  const kinds = ['white onions', 'yellow onions', 'red onions', 'green onions'];
+  assert.deepEqual(kinds.map((k) => itemName(k)), kinds);
+  assert.deepEqual(kinds.map(familyOf), ['onions', 'onions', 'onions', 'green onions']);
+  assert.equal(itemName('Scallions'), 'green onions');
+});
+
+test('every item that can be ticked appears once in its place and has a family', () => {
+  for (const groups of Object.values(CATALOG)) {
+    const inPlace = groups.flatMap((g) => g.items);
+    assert.equal(new Set(inPlace).size, inPlace.length);
+  }
+  const shown = new Set(Object.values(CATALOG).flat().flatMap((g) => g.items));
+  assert.ok(shown.size > 350);
+  for (const item of shown) assert.ok(ITEMS.get(item)?.family, item);
+  assert.ok([...FOODS.values()].every((f) => f.item === 'water' || ITEMS.has(f.item)));
 });
 
 test('starter recipes are complete with believable macros', () => {
@@ -64,7 +83,8 @@ test('hides macros when too little is known', () => {
   assert.equal(estimate([{ name: 'dragon', measure: '1' }, { name: 'eggs', measure: '2' }]).coverage, 0.5);
   const r = buildRecipe({ id: 'x', title: 'x', category: 'x', source: 'themealdb', steps: ['Cook.'], ingredients: [{ name: 'dragon', measure: '1' }, { name: 'eggs', measure: '2' }] });
   assert.equal(perServing(r), undefined);
-  assert.equal(matchRecipe(r, { ingredients: new Set(), tools: new Set() }, { ...noGoals, maxKcal: '900' }).fitsGoals, false);
+  const match = matchRecipe(r, { ingredients: new Set(), tools: new Set() });
+  assert.equal(applyFilters([match], new Set(), { ...NO_FILTERS, goals: { ...noGoals, maxKcal: '900' } }).length, 0);
 });
 
 test('copes with vague amounts, frying oil and big batches', () => {
@@ -99,15 +119,15 @@ test('goals are upper limits, except protein', () => {
 test('matching uses ingredients, tools and goals together', () => {
   const r = STARTER.map(buildRecipe);
   const kitchen = {
-    ingredients: new Set(['eggs', 'spinach', 'feta', 'butter', 'pepper', 'oats', 'milk']),
+    ingredients: new Set(['eggs', 'baby spinach', 'feta', 'butter', 'black pepper', 'oats', 'milk'].map((n) => familyOf(itemName(n)))),
     tools: new Set(['Stovetop', 'Frying pan', 'Mixing bowl', 'Whisk']),
   };
-  const run = (goals: typeof noGoals, maxMissing: number, toolsOnly: boolean) =>
-    findMeals(r.map((x) => matchRecipe(x, kitchen, goals)), { maxMissing, toolsOnly }).map((m) => m.recipe.title);
-  assert.deepEqual(run(noGoals, 0, true), ['Spinach and feta omelette']);
-  assert.deepEqual(run({ ...noGoals, maxKcal: '200' }, 0, true), []);
-  assert.ok(!run(noGoals, 4, true).includes('Banana oat pancakes'));
-  assert.ok(run(noGoals, 4, false).includes('Banana oat pancakes'));
+  const run = (part: Partial<typeof NO_FILTERS>) =>
+    applyFilters(r.map((x) => matchRecipe(x, kitchen)), kitchen.ingredients, { ...NO_FILTERS, ...part }).map((m) => m.recipe.title);
+  assert.deepEqual(run({ maxMissing: 0, toolsOnly: true }), ['Spinach and feta omelette']);
+  assert.deepEqual(run({ maxMissing: 0, toolsOnly: true, goals: { ...noGoals, maxKcal: '200' } }), []);
+  assert.ok(!run({ maxMissing: 4, toolsOnly: true }).includes('Banana oat pancakes'));
+  assert.ok(run({ maxMissing: 4 }).includes('Banana oat pancakes'));
 });
 
 const meal = {
@@ -157,17 +177,14 @@ test('closest recipes: fewest things to buy first, seasonings count less', () =>
     make('one to buy', ['eggs', 'rice', 'peas']),
     make('all here', ['eggs', 'rice']),
   ];
-  const run = (goals = noGoals, useGoals = false) =>
-    closestMeals(recipes.map((r) => matchRecipe(r, { ingredients: have, tools: new Set() }, goals)), have, { toolsOnly: false, useGoals });
-  assert.deepEqual(run().map((m) => m.recipe.title), ['all here', 'one spice to buy', 'one to buy', 'two to buy', 'mostly missing']);
-  assert.deepEqual([run()[2].haveCount, run()[2].needCount], [2, 3]);
-  assert.equal(run({ ...noGoals, maxKcal: '1' }, false).length, 5);
-  assert.equal(run({ ...noGoals, minProtein: '9999' }, true).length, 0);
+  const got = closestMeals(recipes.map((r) => matchRecipe(r, { ingredients: have, tools: new Set() })), have);
+  assert.deepEqual(got.map((m) => m.recipe.title), ['all here', 'one spice to buy', 'one to buy', 'two to buy', 'mostly missing']);
+  assert.deepEqual([got[2].haveCount, got[2].needCount], [2, 3]);
 });
 
 test('filters by number of ingredients', () => {
-  const all = STARTER.map((r) => matchRecipe(buildRecipe(r), { ingredients: new Set(), tools: new Set() }, noGoals));
-  const counts = (from: string, to: string) => byIngredientCount(all, from, to).map((m) => m.recipe.ingredients.length);
+  const all = STARTER.map((r) => matchRecipe(buildRecipe(r), { ingredients: new Set(), tools: new Set() }));
+  const counts = (from: string, to: string) => applyFilters(all, new Set(), { ...NO_FILTERS, from, to, sort: 'short' }).map((m) => m.recipe.ingredients.length);
   assert.equal(counts('', '').length, all.length);
   assert.ok(counts('', '6').length > 0 && counts('', '6').every((n) => n <= 6));
   assert.ok(counts('9', '').every((n) => n >= 9));
@@ -187,14 +204,92 @@ test('planner days cross months and years', () => {
 
 test('grocery list skips what you have and merges recipes', () => {
   const [omelette, pancakes] = ['Spinach and feta omelette', 'Banana oat pancakes'].map((t) => buildRecipe(STARTER.find((r) => r.title === t)!));
-  let list = addRecipes([], [omelette, pancakes], new Set(['butter', 'pepper']));
+  const have = new Set(['butter', 'black pepper']);
+  const list = addRecipes([], [omelette, pancakes], have);
   assert.ok(!list.some((i) => i.name === 'butter'));
   assert.deepEqual(list.find((i) => i.name === 'eggs')!.uses.map((u) => u.measure), ['3', '2']);
-  assert.deepEqual(addRecipes(list, [omelette], new Set(['butter', 'pepper'])), list);
-  list = addByHand(addByHand(list, 'Spaghetti'), 'pasta');
-  assert.equal(list.filter((i) => i.name === 'pasta').length, 1);
-  assert.equal(addByHand(list, '  ').length, list.length);
-  list = addByHand(list, 'paper towels');
-  assert.equal(bySection(list).at(-1)!.title, 'Other');
-  assert.equal(bySection(list).flatMap((x) => x.data).length, list.length);
+  assert.deepEqual(addRecipes(list, [omelette], have), list);
+  const sections = bySection([...list.map((i) => i.name), 'paper towels'], (n) => n);
+  assert.deepEqual(sections.at(-1), { title: 'Everything else', data: ['paper towels'] });
+  assert.equal(sections.flatMap((x) => x.data).length, list.length + 1);
+});
+
+test('reads what people type on their own list', () => {
+  assert.deepEqual(parseIngredient('2 lb chicken thighs'), { measure: '2 lb', name: 'chicken thighs' });
+  assert.deepEqual(parseIngredient('1 1/2 cups of milk'), { measure: '1 1/2 cups', name: 'milk' });
+  assert.deepEqual(parseIngredient('- 3 red onions'), { measure: '3', name: 'red onions' });
+  assert.deepEqual(parseIngredient('garlic'), { measure: '', name: 'garlic' });
+  assert.deepEqual(parseIngredient('apples'), { measure: '', name: 'apples' });
+  assert.equal(foodIn('2 lb chicken thighs')?.item, 'chicken thighs');
+  assert.equal(foodIn('paper towels'), undefined);
+});
+
+test('keeps what earlier versions saved', () => {
+  const now = migrate({
+    ingredients: ['salt', 'pepper', 'eggs', 'onions', 'dried herbs'], tools: ['Oven'], favorites: ['mealdb-1'], options: { maxMissing: 2, toolsOnly: true },
+    groceries: [{ name: 'eggs', uses: [{ recipe: 'Omelette', measure: '3' }], done: false }, { name: 'paper towels', uses: [], done: true }],
+  });
+  assert.deepEqual(now.ingredients.map(familyOf), ['salt', 'black pepper', 'eggs', 'onions', 'dried oregano', 'dried thyme', 'bay leaves', 'italian seasoning']);
+  assert.deepEqual([now.tools, now.favorites, now.filters], [['Oven'], ['mealdb-1'], NO_FILTERS]);
+  assert.deepEqual(now.groceries.map((g) => g.name), ['eggs']);
+  assert.deepEqual(now.myList.map((i) => [i.text, i.done]), [['paper towels', true]]);
+  assert.deepEqual(migrate(now), now);
+  assert.deepEqual(migrate(null), FIRST_RUN);
+});
+
+test('lessons link to real lessons and foods, and cover the five tastes', () => {
+  assert.deepEqual(LESSONS.filter((l) => l.section === 'taste').map((l) => l.title), ['Salty', 'Sour', 'Sweet', 'Bitter', 'Umami']);
+  assert.equal(LESSON_BY_ID.size, LESSONS.length);
+  for (const l of LESSONS) {
+    for (const id of l.see) assert.ok(LESSON_BY_ID.has(id), `${l.id}: ${id}`);
+    for (const f of l.foods ?? []) assert.ok(ITEMS.has(f), `${l.id}: ${f}`);
+  }
+});
+
+test('every framework option has macros, and builds a believable recipe', () => {
+  for (const f of FRAMEWORKS) {
+    for (const p of f.parts) for (const o of p.options) {
+      const food = findFood(o.name);
+      assert.ok(food && toGrams(o.measure, food) !== undefined, `${f.title}: ${o.measure} ${o.name}`);
+    }
+    for (const id of f.lessons) assert.ok(LESSON_BY_ID.has(id), id);
+    for (const t of f.tools) assert.ok(TOOL_BY_NAME.has(t), t);
+    for (const i of f.named) assert.ok(f.parts[i], f.title);
+    const r = buildRecipe(toRecipe(f, defaultChoices(f), 'x'));
+    assert.equal(r.coverage, 1, f.title);
+    if (f.category !== 'Sauce') assert.ok(perServing(r)!.kcal > 300 && perServing(r)!.kcal < 1100, `${f.title}: ${perServing(r)!.kcal}`);
+  }
+});
+
+test('finds what to buy to open up the most recipes', () => {
+  const make = (id: string, foods: string[]) => buildRecipe({ id, title: id, category: 'x', source: 'mine', steps: ['Stir.'], ingredients: foods.map((name) => ({ name, measure: '1' })) });
+  const have = new Set(['eggs']);
+  const list = [make('a', ['eggs', 'red onions']), make('b', ['eggs', 'white onions']), make('c', ['eggs', 'butter']), make('d', ['beef', 'butter'])].map((r) => matchRecipe(r, { ingredients: have, tools: new Set() }));
+  assert.deepEqual(unlockers(list).map((u) => [u.family, u.count]), [['onions', 2], ['butter', 1]]);
+});
+
+test('meal plans hold up to seven different dinners', () => {
+  const all = STARTER.map((r) => matchRecipe(buildRecipe(r), { ingredients: new Set(), tools: new Set() }));
+  for (const p of MEAL_PLANS) {
+    const week = pickWeek(p, all);
+    assert.ok(week.length <= 7);
+    assert.equal(new Set(week.map((m) => m.recipe.id)).size, week.length);
+  }
+});
+
+test('the kitchen helper answers what it can and says when it cannot', () => {
+  const have = new Set(['eggs']);
+  const all = STARTER.map((r) => matchRecipe(buildRecipe(r), { ingredients: have, tools: new Set() }));
+  const ask = (q: string) => answer(q, all, have);
+  assert.match(ask('What temperature is chicken done?').text, /165°F/);
+  assert.match(ask('is pork safe at 145').text, /145°F/);
+  assert.match(ask('What can I use instead of buttermilk?').text, /lemon juice/);
+  assert.match(ask('2 cups flour in grams').text, /about 250 grams/);
+  assert.match(ask('how many is 3 tablespoons in teaspoons').text, /9 teaspoons/);
+  assert.equal(ask('What is umami?').lessons![0], 'umami');
+  assert.equal(ask('How do I sear?').lessons![0], 'sear');
+  assert.equal(ask('how do I sear a steak').lessons![0], 'sear');
+  assert.ok(ask('What can I make?').recipes!.length);
+  assert.ok(ask('eggs and spinach').recipes!.length);
+  assert.match(ask('who won the game').text, /don’t know/);
 });

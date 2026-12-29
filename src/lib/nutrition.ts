@@ -1,23 +1,24 @@
-import { FOODS, type Food } from '../data/foods.ts';
+import { FOODS, ITEMS, normal, type Food } from '../data/foods.ts';
 import type { Macros } from '../types.ts';
-
-const clean = (s: string) =>
-  s.toLowerCase().replace(/[(),.*]/g, ' ').replace(/[’']/g, '').replace(/\s+/g, ' ').trim();
 
 /** Longest run of words in the name that we know: "fresh coconut milk" finds "coconut milk", not "milk". */
 export function findFood(name: string): Food | undefined {
-  const words = clean(name).split(' ');
+  const words = normal(name).split(' ');
   for (let len = words.length; len > 0; len--) {
     // Later words first, because the food usually ends the phrase ("garlic butter" is butter).
     for (let start = words.length - len; start >= 0; start--) {
-      const food = FOODS.get(words.slice(start, start + len).join(' '));
+      const food = FOODS.get(normal(words.slice(start, start + len).join(' ')));
       if (food) return food;
     }
   }
   return undefined;
 }
 
-export const pantryName = (name: string) => findFood(name)?.pantry ?? clean(name);
+/** The app's name for an ingredient, or the words as typed when it is not one we know. */
+export const itemName = (name: string) => ITEMS.get(name)?.item ?? findFood(name)?.item ?? name.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** What it can be swapped within: "red onions" and "white onions" are both "onions". */
+export const familyOf = (item: string) => ITEMS.get(item)?.family ?? (item === 'water' ? 'water' : item);
 
 const FRACTIONS: Record<string, string> = {
   '½': ' 1/2', '¼': ' 1/4', '¾': ' 3/4', '⅓': ' 1/3', '⅔': ' 2/3', '⅛': ' 1/8', '⅜': ' 3/8', '⅝': ' 5/8', '⅞': ' 7/8', '⁄': '/',
@@ -111,7 +112,7 @@ export function toGrams(measure: string, food: Food): number | undefined {
   if (/^(bunch|bunches|packet|pack|package)\b/.test(rest)) return food.each > 50 ? amount * food.each : amount * 30;
   if (/^(sprigs?|sprinking|leaves|leaf)\b/.test(rest)) return amount * 1;
   if (/^(slices?|rashers?)\b/.test(rest)) return amount * Math.min(food.each || 25, 45);
-  if (/^(sticks?)\b/.test(rest) && food.pantry === 'butter') return amount * 113;
+  if (/^(sticks?)\b/.test(rest) && food.item === 'butter') return amount * 113;
   if (food.each) {
     const size = /\blarge\b/.test(rest) ? 1.2 : /\bsmall\b/.test(rest) ? 0.7 : 1;
     return amount * food.each * size;

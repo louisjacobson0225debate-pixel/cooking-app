@@ -1,7 +1,7 @@
 import { MIN_COVERAGE } from '../config.ts';
 import { TOOLS } from '../data/tools.ts';
 import type { Macros, RawRecipe, Recipe } from '../types.ts';
-import { estimate, pantryName } from './nutrition.ts';
+import { estimate, familyOf, itemName } from './nutrition.ts';
 
 export function findTools(steps: string[], measures: string[] = []): string[] {
   const text = steps.join(' ');
@@ -22,7 +22,10 @@ export function buildRecipe(raw: RawRecipe): Recipe {
   const guess = Math.min(24, Math.max(assumedServings(raw.category), Math.ceil(nutrition.total.kcal / MAX_GUESSED_KCAL)));
   return {
     ...raw,
-    ingredients: raw.ingredients.map((i) => ({ ...i, pantry: pantryName(i.name) })),
+    ingredients: raw.ingredients.map((i) => {
+      const item = itemName(i.name);
+      return { ...i, item, family: familyOf(item) };
+    }),
     tools: raw.tools ?? findTools(raw.steps, raw.ingredients.map((i) => i.measure)),
     ...nutrition,
     servings: raw.servings ?? guess,

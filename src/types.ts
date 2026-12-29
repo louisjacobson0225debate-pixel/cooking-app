@@ -16,12 +16,16 @@ export type RawRecipe = {
   ingredients: Ingredient[];
   steps: string[];
   tools?: string[];
-  source: 'starter' | 'themealdb';
+  source: 'starter' | 'themealdb' | 'mine' | 'variation';
+  /** The framework a variation was built from. */
+  framework?: string;
 };
 
 export type RecipeIngredient = Ingredient & {
-  /** What this counts as on the "My kitchen" list, e.g. "Chicken breast" counts as "chicken". */
-  pantry: string;
+  /** The app's name for it, e.g. "red onions". */
+  item: string;
+  /** What can stand in for it, e.g. any of the "onions". */
+  family: string;
 };
 
 export type Recipe = Omit<RawRecipe, 'ingredients' | 'tools'> & {

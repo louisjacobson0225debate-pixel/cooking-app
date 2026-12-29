@@ -1,13 +1,19 @@
 # Cooking App
 
-An iPhone app and website built with Expo (React Native, SDK 58). Black, white and grey.
+An iPhone app and website built with Expo (React Native, SDK 58). Dark, with a floating tab bar.
 
-- **Recipes**: online recipes from TheMealDB plus 16 built in, each with macros, ingredients, tools and steps.
-- **Plan**: put meals on days of the week, with macro totals, and turn the week into a grocery list.
-- **Groceries**: what you still need, by shop section. Bought items move into My kitchen.
-- **Cooking**: one step at a time in large type. Save favourites and see what you have cooked.
-- **My kitchen**: tick the ingredients and tools you have.
-- **Find a meal**: enter the calories and macros you have left and see what you can make, or list the recipes closest to what is in your kitchen.
+- **Explore**
+  - *For you*: what you can make now, what is one ingredient away, and what to buy to unlock more.
+  - *Recipes*: online recipes from TheMealDB plus 16 built in, each with macros, ingredients, tools and steps. Filter by calories, macros, number of ingredients, what you'd need to buy and tools.
+  - *Frameworks*: 12 dishes as parts, ratios and a method. Fill in the parts and save your version with its macros.
+  - *Collections*, *Fundamentals* (50 short lessons on flavor, the five tastes, techniques, reactions and molecules) and *Meal plans*.
+- **Planner**: meals on days of the week with macro totals, turned into a grocery list in one tap.
+- **Grocery**: your own list, typed by hand or picked from the catalogue, beside what your recipes need.
+- **Chat**: a kitchen helper that looks things up in the app. It matches words and isn't an AI.
+- **Cookbook**: favorites, recipes you write, framework variations, what you cooked, and folders.
+- **Your kitchen**: 395 ingredients across fridge, freezer, pantry and spices, plus tools.
+
+Lesson and framework text is in `src/data/lessons.ts` and `src/data/frameworks.ts`, and the drawings are in `src/ui/Drawing.tsx`.
 
 ## Use the website
 

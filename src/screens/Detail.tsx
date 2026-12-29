@@ -1,13 +1,14 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { addDays, dayKey, dayName, shortDate, weekFrom } from '../lib/dates.ts';
-import { ownedTool, type Match } from '../lib/match.ts';
+import { FRAMEWORK_BY_ID } from '../data/frameworks.ts';
+import { LESSONS } from '../data/lessons.ts';
+import { ownedTool } from '../lib/match.ts';
+import { familyOf } from '../lib/nutrition.ts';
+import { useNav } from '../nav.tsx';
 import { useStore } from '../store.tsx';
-import { Button, cap, CheckRow, MacroLine, Picture, s } from '../ui/parts.tsx';
-import { useSheetTop } from '../ui/sheet.ts';
-import { CookMode } from './CookMode.tsx';
+import { Button, cap, CheckRow, Chip, Heading, MacroLine, Picture, RoundButton, s, TopBar } from '../ui/parts.tsx';
 import { color, display } from '../ui/theme.ts';
 
 /**
@@ -16,7 +17,7 @@ import { color, display } from '../ui/theme.ts';
  */
 function MacroFactor({ link }: { link?: string }) {
   const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no');
-  if (!link) return <Text style={s.body}>This built-in recipe has no web link, so add it in MacroFactor by hand using the numbers above.</Text>;
+  if (!link) return <Text style={s.body}>This recipe has no web link, so add it in MacroFactor by hand using the numbers above.</Text>;
   const copy = async () => {
     try {
       setCopied((await Clipboard.setStringAsync(link)) ? 'yes' : 'failed');
@@ -35,7 +36,7 @@ function MacroFactor({ link }: { link?: string }) {
 
 /** Pick a day for this recipe, over the coming week. */
 function AddToPlan({ recipeId }: { recipeId: string }) {
-  const { plan, planMeal, unplanMeal } = useStore();
+  const { plan, planMeals, unplanMeal } = useStore();
   const today = dayKey(new Date());
   return (
     <View style={d.days}>
@@ -47,7 +48,7 @@ function AddToPlan({ recipeId }: { recipeId: string }) {
             label={dayName(day, today)}
             detail={shortDate(day)}
             on={!!planned}
-            onPress={() => (planned ? unplanMeal(planned.id) : planMeal(day, recipeId))}
+            onPress={() => (planned ? unplanMeal(planned.id) : planMeals([{ day, recipeId }]))}
           />
         );
       })}
@@ -55,52 +56,61 @@ function AddToPlan({ recipeId }: { recipeId: string }) {
   );
 }
 
-export function Detail({ match, close }: { match: Match; close: () => void }) {
-  const { recipe, macros } = match;
-  const { have, haveTools, toggleIngredient, toggleTool, servings, setServings, favorites, toggleFavorite, shopFor, groceries, cooked, plan } = useStore();
-  const sheetTop = useSheetTop();
-  const [cooking, setCooking] = useState(false);
+export function Detail({ id }: { id: string }) {
+  const store = useStore();
+  const { open, back } = useNav();
   const [planning, setPlanning] = useState(false);
-  const saved = favorites.includes(recipe.id);
-  const times = cooked[recipe.id] ?? [];
+  const [deleting, setDeleting] = useState(false);
+  const match = store.byId.get(id);
+  if (!match) return <TopBar title="Recipe not found" />;
+
+  const { have, haveTools, ingredients, toggleFood, toggleTool, servings, setServings, favorites, toggleFavorite, shopFor, groceries, cooked, plan, folders } = store;
+  const { recipe, macros } = match;
+  const saved = favorites.includes(id);
+  const filed = folders.some((f) => f.recipeIds.includes(id));
+  const times = cooked[id] ?? [];
   const listed = match.missing.every((m) => groceries.some((g) => g.name === m && g.uses.some((u) => u.recipe === recipe.title)));
   const today = dayKey(new Date());
-  const plannedCount = plan.filter((p) => p.recipeId === recipe.id && p.day >= today && p.day < addDays(today, 7)).length;
-  const count = servings[recipe.id] ?? recipe.servings;
+  const plannedCount = plan.filter((p) => p.recipeId === id && p.day >= today && p.day < addDays(today, 7)).length;
+  const count = servings[id] ?? recipe.servings;
   const online = recipe.source === 'themealdb';
+  const own = recipe.source === 'mine' || recipe.source === 'variation';
   const source = recipe.link && /^https?:\/\//.test(recipe.link) ? recipe.link : undefined;
-  const link = source ?? (online ? `https://www.themealdb.com/meal/${recipe.id.replace('mealdb-', '')}` : undefined);
+  const link = source ?? (online ? `https://www.themealdb.com/meal/${id.replace('mealdb-', '')}` : undefined);
   const about = [recipe.area, recipe.category, recipe.minutes && `${recipe.minutes} minutes`].filter(Boolean).join(', ');
-
-  if (cooking) return <CookMode recipe={recipe} close={() => setCooking(false)} />;
+  const steps = recipe.steps.join(' ');
+  const lessons = LESSONS.filter((l) => l.section === 'technique' && l.recipes?.test(steps)).slice(0, 8);
+  const framework = recipe.framework ? FRAMEWORK_BY_ID.get(recipe.framework) : undefined;
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.white }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+    <View style={{ flex: 1 }}>
+      <View style={d.top}>
+        <RoundButton icon="chevron-back" label="Back" onPress={back} />
+        <View style={{ flex: 1 }} />
+        <RoundButton icon={filed ? 'folder' : 'folder-outline'} label="Add to folder" onPress={() => open({ name: 'folders', recipeId: id })} />
+        <RoundButton icon={saved ? 'heart' : 'heart-outline'} on={saved} label={saved ? 'Remove from favorites' : 'Add to favorites'} onPress={() => toggleFavorite(id)} />
+      </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: 50 }}>
         <View style={d.photo}><Picture recipe={recipe} /></View>
-        <View style={d.sheet}>
-          <View style={{ gap: 6 }}>
-            <Text style={d.title} accessibilityRole="header">{recipe.title}</Text>
+        <View style={{ paddingHorizontal: 20, paddingTop: 20, gap: 18 }}>
+          <View style={{ gap: 4 }}>
+            <Text style={s.h1} accessibilityRole="header">{recipe.title}</Text>
             <Text style={s.note}>{about}</Text>
             {times.length ? <Text style={s.note}>Cooked {times.length === 1 ? 'once' : `${times.length} times`}, last on {shortDate(times[times.length - 1])}</Text> : null}
           </View>
-          <MacroLine macros={macros} large />
+          <MacroLine macros={macros} />
           <View style={{ gap: 10 }}>
-            <Button label="Start cooking" icon="play" onPress={() => setCooking(true)} />
-            <Button quiet label={plannedCount ? `Planned ${plannedCount === 1 ? 'once' : `${plannedCount} times`} this week` : 'Add to plan'} icon={planning ? 'chevron-up' : 'calendar-outline'} onPress={() => setPlanning(!planning)} />
-            {planning ? <AddToPlan recipeId={recipe.id} /> : null}
+            <Button label="Start cooking" icon="play" onPress={() => open({ name: 'cook', id })} />
+            <Button quiet label={plannedCount ? `Planned ${plannedCount === 1 ? 'once' : `${plannedCount} times`} this week` : 'Add to planner'} icon={planning ? 'chevron-up' : 'calendar-outline'} onPress={() => setPlanning(!planning)} />
+            {planning ? <AddToPlan recipeId={id} /> : null}
             {match.missing.length ? (
-              <Button quiet label={listed ? 'On your grocery list' : `Add ${match.missing.length} missing to groceries`} icon={listed ? 'checkmark' : 'cart-outline'} onPress={() => shopFor([recipe])} />
+              <Button quiet label={listed ? 'On your grocery list' : `Add ${match.missing.length} missing to groceries`} icon={listed ? 'checkmark' : 'basket-outline'} onPress={() => shopFor([recipe])} />
             ) : null}
           </View>
           <View style={d.servings}>
             <Text style={[s.body, { flex: 1 }]}>Makes {count} {count === 1 ? 'serving' : 'servings'}</Text>
-            <Pressable style={d.step} disabled={count <= 1} onPress={() => setServings(recipe.id, count - 1)} accessibilityRole="button" accessibilityLabel="Fewer servings">
-              <Ionicons name="remove" size={22} color={count <= 1 ? '#B9C5BC' : color.ink} />
-            </Pressable>
-            <Pressable style={d.step} disabled={count >= 24} onPress={() => setServings(recipe.id, count + 1)} accessibilityRole="button" accessibilityLabel="More servings">
-              <Ionicons name="add" size={22} color={color.ink} />
-            </Pressable>
+            <RoundButton icon="remove" label="Fewer servings" tint={count <= 1 ? '#5E5E5E' : undefined} onPress={() => { if (count > 1) setServings(id, count - 1); }} />
+            <RoundButton icon="add" label="More servings" tint={count >= 24 ? '#5E5E5E' : undefined} onPress={() => { if (count < 24) setServings(id, count + 1); }} />
           </View>
           <Text style={s.note}>
             Macros are estimates for one serving, worked out from the ingredient amounts.
@@ -109,32 +119,30 @@ export function Detail({ match, close }: { match: Match; close: () => void }) {
           </Text>
         </View>
 
-        <View style={d.heading}>
-          <Text style={s.h2} accessibilityRole="header">Ingredients</Text>
-          <Text style={s.note}>Tick what you have.</Text>
-        </View>
-        {recipe.ingredients.map((i, n) => (
-          <CheckRow
-            key={n}
-            label={cap(i.name)}
-            detail={i.measure}
-            on={i.pantry === 'water' || have.has(i.pantry)}
-            onPress={i.pantry === 'water' ? undefined : () => toggleIngredient(i.pantry)}
-          />
-        ))}
+        <Heading title="Ingredients" note="Tick what you have." />
+        {recipe.ingredients.map((i, n) => {
+          const got = i.family === 'water' || have.has(i.family);
+          // Red onions will do when the recipe says white, but say so.
+          const standIn = got && i.family !== 'water' && !ingredients.includes(i.item) ? ingredients.find((x) => familyOf(x) === i.family) : undefined;
+          return (
+            <CheckRow
+              key={n}
+              label={cap(i.name)}
+              detail={standIn && standIn !== i.family ? `${i.measure ? `${i.measure}, ` : ''}use your ${standIn}` : i.measure}
+              on={got}
+              onPress={i.family === 'water' ? undefined : () => toggleFood(i.item, i.family)}
+            />
+          );
+        })}
 
-        <View style={d.heading}>
-          <Text style={s.h2} accessibilityRole="header">Kitchen tools</Text>
-          {online ? <Text style={s.note}>Worked out from the steps, so check them before you start.</Text> : null}
-          {recipe.tools.length === 0 ? <Text style={s.body}>No special tools found.</Text> : null}
-        </View>
+        <Heading title="Kitchen tools" note={recipe.tools.length === 0 ? 'No special tools found.' : online ? 'Worked out from the steps, so check them before you start.' : undefined} />
         {recipe.tools.map((t) => {
           const using = ownedTool(t, haveTools);
           return <CheckRow key={t} label={t} on={!!using} detail={using && using !== t ? `Use your ${using.toLowerCase()}` : undefined} onPress={() => toggleTool(t)} />;
         })}
 
-        <View style={[d.heading, { gap: 18 }]}>
-          <Text style={s.h2} accessibilityRole="header">Steps</Text>
+        <Heading title="Steps" />
+        <View style={{ paddingHorizontal: 20, gap: 18 }}>
           {recipe.steps.map((step, n) => (
             <View key={n} style={{ flexDirection: 'row', gap: 14 }}>
               <Text style={d.num}>{n + 1}</Text>
@@ -143,41 +151,43 @@ export function Detail({ match, close }: { match: Match; close: () => void }) {
           ))}
         </View>
 
-        <View style={[d.heading, { gap: 14 }]}>
-          <Text style={s.h2} accessibilityRole="header">Log it in MacroFactor</Text>
-          <MacroFactor link={link} />
-        </View>
+        {lessons.length || framework ? (
+          <>
+            <Heading title="Learn the skills" />
+            <View style={[s.chips, { paddingHorizontal: 20 }]}>
+              {framework ? <Chip label={`${framework.title} framework`} icon="chevron-forward" onPress={() => open({ name: 'framework', id: framework.id })} /> : null}
+              {lessons.map((l) => <Chip key={l.id} label={l.title} icon="chevron-forward" onPress={() => open({ name: 'lesson', id: l.id })} />)}
+            </View>
+          </>
+        ) : null}
+
+        <Heading title="Log it in MacroFactor" />
+        <View style={{ paddingHorizontal: 20 }}><MacroFactor link={link} /></View>
 
         {online ? (
-          <View style={d.heading}>
+          <View style={{ paddingHorizontal: 20, paddingTop: 28 }}>
             <Text style={s.note}>Recipe from TheMealDB</Text>
             {recipe.video && /^https:\/\/(www\.)?youtu/.test(recipe.video) ? <Text style={[s.body, d.link]} accessibilityRole="link" onPress={() => Linking.openURL(recipe.video!)}>Watch the video</Text> : null}
             {link ? <Text style={[s.body, d.link]} accessibilityRole="link" onPress={() => Linking.openURL(link)}>Open the original recipe</Text> : null}
           </View>
         ) : null}
+
+        {own ? (
+          <View style={{ paddingHorizontal: 20, paddingTop: 34, gap: 10 }}>
+            <Button quiet label="Edit recipe" icon="create-outline" onPress={() => open({ name: 'newRecipe', id })} />
+            <Button quiet label={deleting ? 'Press again to delete it for good' : 'Delete recipe'} icon="trash-outline" onPress={() => { if (!deleting) return setDeleting(true); back(); store.deleteRecipe(id); }} />
+          </View>
+        ) : null}
       </ScrollView>
-      <View style={[d.top, { top: 16 + sheetTop }]}>
-        <Pressable onPress={() => toggleFavorite(recipe.id)} style={d.round} accessibilityRole="button" aria-selected={saved} accessibilityLabel={saved ? 'Remove from saved' : 'Save recipe'}>
-          <Ionicons name={saved ? 'heart' : 'heart-outline'} size={23} color={color.white} />
-        </Pressable>
-        <Pressable onPress={close} style={d.round} accessibilityRole="button" accessibilityLabel="Close recipe">
-          <Ionicons name="close" size={24} color={color.white} />
-        </Pressable>
-      </View>
     </View>
   );
 }
 
 const d = StyleSheet.create({
-  photo: { height: 330, backgroundColor: color.mist },
-  sheet: { marginTop: -28, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: color.white, paddingHorizontal: 20, paddingTop: 24, gap: 18 },
-  top: { position: 'absolute', right: 16, flexDirection: 'row', gap: 10 },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.ink, alignItems: 'center', justifyContent: 'center' },
-  days: { marginHorizontal: -20, borderTopWidth: 1, borderColor: color.line },
-  title: { fontFamily: display, fontSize: 32, lineHeight: 36, color: color.ink },
+  top: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  photo: { height: 320, marginHorizontal: 16, borderRadius: 26, overflow: 'hidden', backgroundColor: color.card },
+  days: { marginHorizontal: -20 },
   servings: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  step: { width: 44, height: 44, borderRadius: 14, backgroundColor: color.mist, alignItems: 'center', justifyContent: 'center' },
-  heading: { paddingHorizontal: 20, paddingTop: 34, paddingBottom: 8, gap: 2 },
-  num: { width: 26, fontFamily: display, fontSize: 24, lineHeight: 27, color: color.ink },
+  num: { width: 24, fontFamily: display, fontSize: 21, lineHeight: 25, color: '#C8F08F' },
   link: { textDecorationLine: 'underline', paddingVertical: 10 },
 });

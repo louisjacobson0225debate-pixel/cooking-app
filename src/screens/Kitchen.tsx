@@ -1,93 +1,109 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { PANTRY_GROUPS } from '../data/foods.ts';
+import { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CATALOG, ITEMS, normal, PLACES, type Place } from '../data/foods.ts';
 import { TOOLS } from '../data/tools.ts';
-import { pantryName } from '../lib/nutrition.ts';
+import { findFood } from '../lib/nutrition.ts';
+import { useNav } from '../nav.tsx';
 import { useStore } from '../store.tsx';
-import { cap, CheckRow, Header, s, SearchBox, Segments } from '../ui/parts.tsx';
-import { color } from '../ui/theme.ts';
+import { cap, Chip, s, SearchBox, Segments } from '../ui/parts.tsx';
+import { color, placeTint } from '../ui/theme.ts';
 
-const LISTED = new Set(PANTRY_GROUPS.flatMap((g) => g.items));
+export const placeName = { fridge: 'Fridge', freezer: 'Freezer', pantry: 'Pantry', spices: 'Spices', tools: 'Tools' } as const;
+const inYour = { fridge: 'your fridge', freezer: 'your freezer', pantry: 'your pantry', spices: 'your spices' } as const;
 
-const TOOL_GROUPS = [
-  { title: 'Appliances', items: ['Stovetop', 'Oven', 'Microwave', 'Grill or broiler', 'Air fryer', 'Slow cooker', 'Pressure cooker', 'Blender or food processor', 'Electric mixer'] },
-  { title: 'Pots and pans', items: ['Frying pan', 'Saucepan', 'Large pot', 'Wok', 'Steamer'] },
-  { title: 'Baking', items: ['Baking tray', 'Baking dish', 'Cake tin', 'Muffin tin', 'Wire rack', 'Rolling pin'] },
-];
-const grouped = new Set(TOOL_GROUPS.flatMap((g) => g.items));
-TOOL_GROUPS.push({ title: 'Hand tools', items: TOOLS.map((t) => t.name).filter((n) => !grouped.has(n)) });
+/** Items whose name, or any other name for them, has a word starting with what was typed. */
+export function searchFoods(query: string): string[] {
+  const q = normal(query);
+  if (!q) return [];
+  const exact = findFood(query);
+  const hits = [...ITEMS.values()].filter((f) => !f.general && ` ${normal(f.item)} ${f.item} ${f.family}`.toLowerCase().includes(` ${q}`)).map((f) => f.item);
+  return [...new Set([...(exact && !exact.general ? [exact.item] : []), ...hits.sort((a, b) => a.length - b.length)])].slice(0, 30);
+}
 
-type Tab = 'ingredients' | 'tools';
-
-export function Kitchen() {
-  const { ingredients, tools, have, haveTools, toggleIngredient, toggleTool } = useStore();
-  const [tab, setTab] = useState<Tab>('ingredients');
+export function Kitchen({ start = 'fridge' }: { start?: Place | 'tools' }) {
+  const { ingredients, placeOf, addIngredient, removeIngredient, tools, toggleTool } = useStore();
+  const { back } = useNav();
+  const [place, setPlace] = useState<Place | 'tools'>(start);
   const [query, setQuery] = useState('');
+  const tint = placeTint[place];
+  const owned = ingredients.filter((i) => placeOf(i) === place);
+  const found = useMemo(() => searchFoods(query), [query]);
+  const typed = query.trim().toLowerCase();
 
-  const isFood = tab === 'ingredients';
-  const owned = isFood ? have : haveTools;
-  const toggle = isFood ? toggleIngredient : toggleTool;
-
-  const q = query.trim().toLowerCase();
-  // "Chicken thighs" and "spaghetti" lead to the item that covers them.
-  const known = isFood && q ? pantryName(q) : '';
-  const extras = ingredients.filter((i) => !LISTED.has(i));
-  const all = isFood ? [...(extras.length ? [{ title: 'Added by you', items: extras }] : []), ...PANTRY_GROUPS] : TOOL_GROUPS;
-  const sections = all
-    .map((g) => ({
-      title: g.title,
-      count: g.items.filter((i) => owned.has(i)).length,
-      total: g.items.length,
-      data: g.items.filter((i) => !q || i.toLowerCase().includes(q) || i === known),
-    }))
-    .filter((g) => g.data.length);
-  const canAdd = known && !LISTED.has(known) && known !== 'water' && !have.has(known);
+  const add = (item: string) => { addIngredient(item, place as Place); setQuery(''); };
 
   return (
     <View style={{ flex: 1 }}>
-      <Header title="My kitchen">
-        <Segments<Tab>
-          dark
-          value={tab}
-          onChange={(t) => { setTab(t); setQuery(''); }}
-          options={[['ingredients', `Ingredients (${ingredients.length})`], ['tools', `Tools (${tools.length})`]]}
-        />
-        <SearchBox placeholder={isFood ? 'Find or add an ingredient' : 'Find a tool'} value={query} onChangeText={setQuery} onClear={() => setQuery('')} />
-      </Header>
-      <SectionList
-        key={tab}
-        sections={sections}
-        keyExtractor={(i) => i}
-        extraData={owned}
-        stickySectionHeadersEnabled
-        initialNumToRender={20}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={{ paddingBottom: 40 }}
-        renderSectionHeader={({ section }) => (
-          <View style={k.section}>
-            <Text style={[s.h2, { flex: 1, fontSize: 19 }]} accessibilityRole="header">{section.title}</Text>
-            <Text style={s.note}>{section.count} of {section.total}</Text>
+      <View style={k.top}>
+        <Text style={k.title} accessibilityRole="header">Your kitchen</Text>
+        <Pressable onPress={back} style={k.done} accessibilityRole="button"><Text style={[s.body, { fontWeight: '600' }]}>Done</Text></Pressable>
+      </View>
+      <View style={{ paddingHorizontal: 16 }}>
+        <Segments options={[...PLACES.map((x) => x.id), 'tools' as const].map((p) => [p, placeName[p]] as [Place | 'tools', string])} value={place} onChange={(p) => { setPlace(p); setQuery(''); }} />
+      </View>
+
+      {place === 'tools' ? (
+        <ScrollView contentContainerStyle={k.page}>
+          <Text style={s.h2}>Your tools <Text style={k.count}>{tools.length}</Text></Text>
+          <Text style={s.note}>Tap what you have.</Text>
+          <View style={[s.chips, { marginTop: 14 }]}>
+            {TOOLS.map(({ name }) => {
+              const on = tools.includes(name);
+              return <Chip key={name} label={name} icon={on ? 'checkmark' : undefined} on={on} bg={on ? tint.bg : tint.dark} ink={on ? tint.ink : tint.light} onPress={() => toggleTool(name)} />;
+            })}
           </View>
-        )}
-        renderItem={({ item }) => <CheckRow label={cap(item)} on={owned.has(item)} onPress={() => toggle(item)} />}
-        ListHeaderComponent={
-          canAdd ? (
-            <Pressable style={s.row} accessibilityRole="button" onPress={() => { toggleIngredient(known); setQuery(''); }}>
-              <Text style={[s.rowText, { fontWeight: '700' }]}>Add "{known}"</Text>
-              <Ionicons name="add-circle" size={28} color={color.ink} />
-            </Pressable>
-          ) : !isFood && !q ? (
-            <Text style={[s.note, { paddingHorizontal: 20, paddingVertical: 14 }]}>A similar tool counts too, such as a frying pan in place of a wok.</Text>
-          ) : undefined
-        }
-        ListEmptyComponent={canAdd ? undefined : <Text style={[s.body, { padding: 20 }]}>Nothing matches. Try another word.</Text>}
-      />
+        </ScrollView>
+      ) : (
+        <>
+          <ScrollView key={place} contentContainerStyle={k.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {typed ? (
+              <>
+                <Text style={s.h2}>Add to {inYour[place]}</Text>
+                <View style={[s.chips, { marginTop: 14 }]}>
+                  {found.map((item) => {
+                    const on = ingredients.includes(item);
+                    return <Chip key={item} label={item} icon={on ? 'checkmark' : 'add'} on={on} say={on ? `${item}, you have it` : `Add ${item}`} bg={on ? tint.bg : tint.dark} ink={on ? tint.ink : tint.light} onPress={() => (on ? removeIngredient(item) : add(item))} />;
+                  })}
+                  {found.includes(typed) || ingredients.includes(typed) ? null : <Chip label={`Add “${typed}”`} icon="add" onPress={() => add(typed)} />}
+                </View>
+                {found.length ? null : <Text style={[s.note, { marginTop: 14 }]}>That one isn’t on the list, but you can add it anyway.</Text>}
+              </>
+            ) : (
+              <>
+                <Text style={s.h2}>In {inYour[place]} <Text style={k.count}>{owned.length}</Text></Text>
+                <Text style={s.note}>{owned.length ? 'Tap one to remove it.' : `Tap items below to add them to ${inYour[place]}.`}</Text>
+                {owned.length ? (
+                  <View style={[s.chips, { marginTop: 14 }]}>
+                    {owned.map((i) => <Chip key={i} label={i} icon="close" say={`Remove ${i}`} bg={tint.bg} ink={tint.ink} onPress={() => removeIngredient(i)} />)}
+                  </View>
+                ) : null}
+                <Text style={[s.h2, { marginTop: 32 }]}>Add to {inYour[place]}</Text>
+                {CATALOG[place].map(({ title, items }) => {
+                  const left = items.filter((i) => !ingredients.includes(i));
+                  return left.length ? (
+                    <View key={title}>
+                      <Text style={k.group}>{title}</Text>
+                      <View style={s.chips}>{left.map((i) => <Chip key={i} label={i} say={`Add ${i}`} bg={tint.dark} ink={tint.light} onPress={() => addIngredient(i, place)} />)}</View>
+                    </View>
+                  ) : null;
+                })}
+              </>
+            )}
+          </ScrollView>
+          <View style={s.foot}>
+            <SearchBox placeholder="Search ingredients" value={query} onChangeText={setQuery} onClear={() => setQuery('')} onSubmitEditing={() => { if (typed) add(found[0] ?? typed); }} />
+          </View>
+        </>
+      )}
     </View>
   );
 }
 
 const k = StyleSheet.create({
-  section: { flexDirection: 'row', alignItems: 'center', backgroundColor: color.mist, paddingHorizontal: 20, minHeight: 46 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 66 },
+  title: { ...StyleSheet.flatten(s.h2), fontSize: 21 },
+  done: { position: 'absolute', right: 16, minHeight: 46, borderRadius: 23, paddingHorizontal: 20, justifyContent: 'center', backgroundColor: color.raised },
+  page: { padding: 20, paddingTop: 26, paddingBottom: 40 },
+  count: { color: color.soft, fontSize: 19 },
+  group: { fontSize: 16, fontWeight: '600', color: color.soft, marginTop: 20, marginBottom: 10 },
 });
