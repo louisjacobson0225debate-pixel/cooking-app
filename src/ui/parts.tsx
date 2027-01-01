@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import type { Match } from '../lib/match.ts';
 import { useNav } from '../nav.tsx';
@@ -178,10 +178,12 @@ export function Empty({ title, text, children }: { title: string; text: string; 
 }
 
 export function Picture({ recipe, small }: { recipe: Recipe; small?: boolean }) {
-  if (!recipe.image) return <Bowl recipe={recipe} />;
+  // Pictures on other sites can move or refuse to load, so fall back to the drawing.
+  const [broken, setBroken] = useState('');
+  if (!recipe.image || broken === recipe.image) return <Bowl recipe={recipe} />;
   // TheMealDB serves a much lighter copy for small pictures at /small.
-  const uri = small && recipe.image.startsWith('http') ? `${recipe.image}/small` : recipe.image;
-  return <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors />;
+  const uri = small && recipe.source === 'themealdb' && recipe.image.startsWith('http') ? `${recipe.image}/small` : recipe.image;
+  return <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors onError={() => setBroken(recipe.image!)} />;
 }
 
 const GRAMS = [['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Fat']] as const;

@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavProvider, useNav, type Screen, type TabId } from './src/nav.tsx';
+import { AddLink } from './src/screens/AddLink.tsx';
 import { Chat } from './src/screens/Chat.tsx';
 import { Cookbook, FolderPicker, FolderScreen, NewRecipe } from './src/screens/Cookbook.tsx';
 import { CookMode } from './src/screens/CookMode.tsx';
@@ -40,7 +41,8 @@ function show(screen: Screen): ReactNode {
     case 'mealPlan': return <MealPlanScreen id={screen.id} />;
     case 'pickMeal': return <PickMeal day={screen.day} />;
     case 'pickFood': return <PickFood />;
-    case 'newRecipe': return <NewRecipe id={screen.id} />;
+    case 'newRecipe': return <NewRecipe id={screen.id} draft={screen.draft} />;
+    case 'addLink': return <AddLink start={screen.link} />;
     case 'folder': return <FolderScreen id={screen.id} />;
     case 'folders': return <FolderPicker recipeId={screen.recipeId} />;
     case 'list': return <RecipeList {...screen} />;

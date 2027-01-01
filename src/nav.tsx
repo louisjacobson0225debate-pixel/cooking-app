@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import type { Place } from './data/foods.ts';
+import { sharedLink } from './lib/importer.ts';
 import type { Match } from './lib/match.ts';
 import { PREVIEW } from './store.tsx';
+import type { RawRecipe } from './types.ts';
 
 export type TabId = 'explore' | 'planner' | 'grocery' | 'chat' | 'cookbook';
 
@@ -17,7 +19,8 @@ export type Screen =
   | { name: 'mealPlan'; id: string }
   | { name: 'pickMeal'; day: string }
   | { name: 'pickFood' }
-  | { name: 'newRecipe'; id?: string }
+  | { name: 'newRecipe'; id?: string; draft?: RawRecipe }
+  | { name: 'addLink'; link?: string }
   | { name: 'folder'; id: string }
   | { name: 'folders'; recipeId: string }
   /** Any list of recipes. `pick` runs again whenever the kitchen changes. */
@@ -51,6 +54,14 @@ export function NavProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!BROWSER) return;
     const onBack = (e: PopStateEvent) => setStack((s) => s.slice(0, e.state?.depth ?? 0));
+    // Opened from the share menu with a link to save. Clean the address so a reload doesn't add it twice.
+    const link = sharedLink(window.location.search);
+    if (link) {
+      window.history.replaceState(null, '', window.location.pathname);
+      window.history.pushState({ depth: 1 }, '');
+      setTab('cookbook');
+      setStack([{ name: 'addLink', link }]);
+    }
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
   }, []);

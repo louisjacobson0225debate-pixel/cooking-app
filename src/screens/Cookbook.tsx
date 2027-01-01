@@ -57,7 +57,7 @@ export function Cookbook() {
   return (
     <View style={{ flex: 1 }}>
       <View style={s.topBar}>
-        <RoundButton icon="add" label="Write a recipe" onPress={() => open({ name: 'newRecipe' })} />
+        <RoundButton icon="add" label="Add a recipe" onPress={() => open({ name: 'addLink' })} />
         <Text style={s.topTitle} accessibilityRole="header">Cookbook</Text>
         <View style={{ width: 46 }} />
       </View>
@@ -69,6 +69,10 @@ export function Cookbook() {
           <>
             <View style={c.panel}>
               {lists.map((l, n) => <Row key={l.title} first={!n} icon={l.icon} title={l.title} count={l.found.length} onPress={() => open({ name: 'list', title: l.title, pick: (all) => all.filter(l.test) })} />)}
+            </View>
+            <View style={[c.panel, { marginTop: 14 }]}>
+              <Row first icon="link-outline" title="Add from a link" onPress={() => open({ name: 'addLink' })} />
+              <Row icon="create-outline" title="Write a recipe" onPress={() => open({ name: 'newRecipe' })} />
             </View>
             <Text style={c.label}>Folders</Text>
             <View style={c.panel}>
@@ -123,10 +127,11 @@ export function FolderPicker({ recipeId }: { recipeId: string }) {
 }
 
 /** Write or change a recipe of your own. One ingredient or step on each line. */
-export function NewRecipe({ id }: { id?: string }) {
+export function NewRecipe({ id, draft }: { id?: string; draft?: RawRecipe }) {
   const { myRecipes, saveRecipe } = useStore();
   const { swap, back } = useNav();
-  const old = myRecipes.find((r) => r.id === id);
+  const editing = myRecipes.find((r) => r.id === id);
+  const old = editing ?? draft;
   const [title, setTitle] = useState(old?.title ?? '');
   const [servings, setServings] = useState(String(old?.servings ?? 2));
   const [food, setFood] = useState(old?.ingredients.map((i) => `${i.measure} ${i.name}`.trim()).join('\n') ?? '');
@@ -144,14 +149,15 @@ export function NewRecipe({ id }: { id?: string }) {
 
   const save = () => {
     saveRecipe(recipe);
-    if (old) back();
+    if (editing) back();
     else swap({ name: 'recipe', id: recipe.id });
   };
 
   return (
     <View style={{ flex: 1 }}>
-      <TopBar title={old ? 'Edit recipe' : 'Write a recipe'} />
+      <TopBar title={editing ? 'Edit recipe' : draft ? 'Check the recipe' : 'Write a recipe'} />
       <ScrollView contentContainerStyle={{ padding: 20, gap: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {draft ? <Text style={s.note}>Here is what I found. Fix anything that looks wrong, then save it.{draft.servings ? '' : ' It doesn’t say how many it serves, so check that too, because the macros depend on it.'}</Text> : null}
         <View style={{ gap: 8 }}><Text style={c.field}>Name</Text><TextInput style={s.input} value={title} onChangeText={setTitle} placeholder="Sunday chili" placeholderTextColor={color.faint} accessibilityLabel="Name" keyboardAppearance="dark" /></View>
         <View style={{ gap: 8 }}><Text style={c.field}>Servings</Text><TextInput style={[s.input, { width: 96 }]} value={servings} onChangeText={(v) => setServings(v.replace(/\D/g, ''))} keyboardType="number-pad" accessibilityLabel="Servings" keyboardAppearance="dark" /></View>
         <View style={{ gap: 8 }}><Text style={c.field}>Ingredients, one per line</Text><TextInput multiline style={[s.input, { minHeight: 160 }]} value={food} onChangeText={setFood} placeholder={'1 lb ground beef\n2 cans black beans\n1 yellow onion'} placeholderTextColor={color.faint} accessibilityLabel="Ingredients, one per line" keyboardAppearance="dark" /></View>

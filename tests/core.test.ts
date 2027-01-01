@@ -9,6 +9,7 @@ import { answer } from '../src/lib/helper.ts';
 import { applyFilters, closestMeals, fitsGoals, matchRecipe, NO_FILTERS, ownedTool, unlockers } from '../src/lib/match.ts';
 import { downloadAll, parseMeal } from '../src/lib/mealdb.ts';
 import { estimate, findFood, familyOf, itemName, toGrams } from '../src/lib/nutrition.ts';
+import { findLink, fromPage, fromText, fromVideoPage, linkKind, readLink, sharedLink, youtubeId } from '../src/lib/importer.ts';
 import { addDays, dayKey, dayName, weekFrom } from '../src/lib/dates.ts';
 import { addRecipes, bySection } from '../src/lib/groceries.ts';
 import { FIRST_RUN, migrate } from '../src/lib/migrate.ts';
@@ -292,4 +293,84 @@ test('the kitchen helper answers what it can and says when it cannot', () => {
   assert.ok(ask('What can I make?').recipes!.length);
   assert.ok(ask('eggs and spinach').recipes!.length);
   assert.match(ask('who won the game').text, /don’t know/);
+});
+
+test('finds the link in whatever was pasted or shared', () => {
+  assert.equal(findLink('Look! https://www.instagram.com/reel/ABC123/?igsh=xx==, so good'), 'https://www.instagram.com/reel/ABC123/');
+  assert.equal(findLink('www.bbcgoodfood.com/recipes/lasagne'), 'https://www.bbcgoodfood.com/recipes/lasagne');
+  for (const bad of ['no link here', 'https://localhost/x', 'http://192.168.1.1/x', 'https://router.local/x', 'javascript:alert(1)']) assert.equal(findLink(bad), undefined, bad);
+  assert.equal(sharedLink('?add=https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=abc'), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(sharedLink('?add=https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ%3Fsi%3Dx'), 'https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(sharedLink('?title=Soup&text=look%20https%3A%2F%2Fexample.com%2Fsoup'), 'https://example.com/soup');
+  assert.equal(sharedLink(''), undefined);
+  assert.deepEqual(['https://www.instagram.com/p/a/', 'https://m.youtube.com/watch?v=a', 'https://notyoutube.com/a'].map(linkKind), ['instagram', 'youtube', 'web']);
+  for (const u of ['https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube.com/shorts/dQw4w9WgXcQ', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ']) assert.equal(youtubeId(u), 'dQw4w9WgXcQ');
+});
+
+const CAPTION = `CREAMY TUSCAN CHICKEN 🔥🍗
+Save this for later!! 480 calories
+
+Ingredients (serves 4):
+• 2 chicken breasts
+• ½ cup heavy cream
+Garlic - 3 cloves
+For the sauce:
+• salt to taste
+
+Instructions:
+1. Sear the chicken until golden
+on both sides.
+2. Add the cream and simmer for
+10 minutes.
+
+Follow @cook for more!
+#dinner #easy`;
+
+test('reads a recipe from a caption', () => {
+  const r = fromText(CAPTION);
+  assert.equal(r.title, 'Creamy tuscan chicken');
+  assert.equal(r.servings, 4);
+  assert.deepEqual(r.ingredients, [{ measure: '2', name: 'chicken breasts' }, { measure: '½ cup', name: 'heavy cream' }, { measure: '3 cloves', name: 'Garlic' }, { measure: '', name: 'salt to taste' }]);
+  assert.deepEqual(r.steps, ['Sear the chicken until golden on both sides.', 'Add the cream and simmer for 10 minutes.']);
+
+  const flat = fromText('Banana pancakes! Ingredients: 2 bananas, 2 eggs, 1/2 cup oats. Directions: Mash the bananas. Mix it all. Fry until golden. #yum');
+  assert.deepEqual([flat.title, flat.ingredients.length, flat.steps.length], ['Banana pancakes', 3, 3]);
+
+  const bare = fromText('Crispy potatoes\n1 lb baby potatoes\n3 tbsp olive oil\n1. Boil the potatoes.\n2. Roast for 25 min.');
+  assert.deepEqual([bare.title, bare.ingredients.length, bare.steps], ['Crispy potatoes', 2, ['Boil the potatoes.', 'Roast for 25 min.']]);
+
+  assert.deepEqual(fromText('The best lasagna ever! Recipe in my bio #lasagna').ingredients, []);
+});
+
+test('reads a recipe website and video pages', async () => {
+  const page = (data: object) => `<html><script type="application/ld+json">${JSON.stringify(data)}</script></html>`;
+  const soup = fromPage(page({ '@graph': [{ '@type': 'WebPage' }, {
+    '@type': ['Recipe'], name: 'Mum&#39;s soup', recipeYield: ['6', '6 servings'], totalTime: 'PT1H15M', image: [{ url: 'http://x.com/a.jpg' }],
+    recipeIngredient: ['2 cups chicken stock', '1 onion &amp; 1 carrot'],
+    recipeInstructions: [{ '@type': 'HowToSection', itemListElement: [{ '@type': 'HowToStep', text: '<p>Chop.</p>' }] }, [{ text: 'Simmer.' }], 'Serve.'],
+  }] }))!;
+  assert.deepEqual([soup.title, soup.servings, soup.minutes, soup.image], ["Mum's soup", 6, 75, 'https://x.com/a.jpg']);
+  assert.deepEqual(soup.ingredients, [{ measure: '2 cups', name: 'chicken stock' }, { measure: '1', name: 'onion & 1 carrot' }]);
+  assert.deepEqual(soup.steps, ['Chop.', 'Simmer.', 'Serve.']);
+  assert.equal(fromPage(page({ '@type': 'Article' })), undefined);
+
+  const youtube = `<meta property="og:title" content="Tuscan chicken &amp; rice"><script>var a={"shortDescription":${JSON.stringify(CAPTION)}}</script>`;
+  assert.equal(fromVideoPage(youtube, 'youtube')!.title, 'Tuscan chicken & rice');
+  const instagram = `<meta property="og:title" content='A Cook on Instagram: "${CAPTION}"'>`;
+  assert.equal(fromVideoPage(instagram, 'instagram')!.ingredients.length, 4);
+
+  const real = globalThis.fetch;
+  try {
+    let asked = '';
+    globalThis.fetch = (async (url: string) => { asked = url; return new Response(youtube); }) as typeof fetch;
+    const r = (await readLink('https://youtu.be/dQw4w9WgXcQ'))!;
+    assert.equal(asked, 'https://r.jina.ai/https://youtu.be/dQw4w9WgXcQ');
+    assert.deepEqual([r.video, r.image, r.steps.length], ['https://youtu.be/dQw4w9WgXcQ', 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', 2]);
+    globalThis.fetch = (async () => new Response('Log in to Instagram')) as typeof fetch;
+    assert.equal(await readLink('https://www.instagram.com/p/a/'), undefined);
+    globalThis.fetch = (async () => new Response('', { status: 401 })) as typeof fetch;
+    await assert.rejects(readLink('https://example.com/soup'));
+  } finally {
+    globalThis.fetch = real;
+  }
 });

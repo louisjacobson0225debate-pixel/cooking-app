@@ -172,6 +172,12 @@ export function Detail({ id }: { id: string }) {
           </View>
         ) : null}
 
+        {own && link ? (
+          <View style={{ paddingHorizontal: 20, paddingTop: 28 }}>
+            <Text style={[s.body, d.link]} accessibilityRole="link" onPress={() => Linking.openURL(link)}>{recipe.video ? 'Watch the original video' : `See the original on ${new URL(link).hostname.replace(/^www\./, '')}`}</Text>
+          </View>
+        ) : null}
+
         {own ? (
           <View style={{ paddingHorizontal: 20, paddingTop: 34, gap: 10 }}>
             <Button quiet label="Edit recipe" icon="create-outline" onPress={() => open({ name: 'newRecipe', id })} />
